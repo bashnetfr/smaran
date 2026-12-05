@@ -44,7 +44,7 @@
           {% for person in people %}
             <tr>
               <td>
-                <a href="{{ url_for('people', person=person['id']) }}">{{ person['preferred_name'] }}</a>
+                <a href="{{ url_for('life_card', person_id=person['id']) }}">{{ person['preferred_name'] }}</a>
               </td>
               <td>
                 {% if person['consent_status'] == 'granted' %}

@@ -210,7 +210,19 @@ img { max-width: 100%; }
   gap: 24px;
   align-items: start;
 }
-.content-grid.list-only { grid-template-columns: minmax(0, 760px); }
+.people-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  gap: 14px;
+}
+.people-tools { margin: 0 0 18px; max-width: 460px; }
+.sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
 .stack { display: flex; flex-direction: column; gap: 20px; }
 .left-col { min-width: 0; }
 .right-col { min-width: 0; }
@@ -452,6 +464,7 @@ img { max-width: 100%; }
 input[type="text"],
 input[type="number"],
 input[type="date"],
+input[type="search"],
 select,
 textarea {
   width: 100%;

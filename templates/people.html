@@ -17,365 +17,51 @@
 {% if not people %}
   <section class="card empty-state empty-center">
     <h2>No people yet</h2>
-    <p>Add the first person the wearer may meet. You can choose a photo and a cue level, then capture more photos from their profile.</p>
+    <p>Add the first person the wearer may meet. You can choose a photo and a cue level, then capture more photos from their Life Card.</p>
     <a class="btn btn-add" href="{{ url_for('add_person') }}">+ Add a person</a>
   </section>
 {% else %}
-<div class="content-grid{{ '' if selected else ' list-only' }}">
-  <!-- Left column: people list -->
-  <div class="left-col stack">
-    <section aria-label="Enrolled people">
-      <div class="section-head">
-        <h2>People</h2>
-        <span>{{ stats.active }} active · {{ stats.total }} enrolled</span>
-      </div>
-
-      {% if people %}
-        <div class="people-list">
-          {% for person in people %}
-            <a class="person-card {{ 'selected' if selected and selected['id'] == person['id'] }} {{ 'is-paused' if not person['active'] }}"
-               href="{{ url_for('people', person=person['id']) }}"
-               {% if selected and selected['id'] == person['id'] %}aria-current="true"{% endif %}>
-              <img class="person-photo" src="{{ url_for('photo', person_id=person['id'], v=person['photo_path'] or 'avatar') }}" alt="">
-              <div class="person-info">
-                <div class="person-name">{{ person['preferred_name'] }}</div>
-                <div class="person-relationship">{{ person['relationship'] or 'Relationship not set' }}</div>
-                <div class="person-badges">
-                  <span class="badge badge-level-{{ person['cue_level'] }}">Level {{ person['cue_level'] }}</span>
-                  {% if not person['active'] %}<span class="badge badge-paused">Paused</span>{% endif %}
-                  {% if person['consent_status'] == 'granted' %}
-                    <span class="badge badge-active">Consent</span>
-                  {% elif person['consent_status'] == 'pending' %}
-                    <span class="badge badge-warn">Consent pending</span>
-                  {% elif person['consent_status'] == 'withdrawn' %}
-                    <span class="badge badge-danger">Consent withdrawn</span>
-                  {% else %}
-                    <span class="badge badge-danger">Consent declined</span>
-                  {% endif %}
-                </div>
-              </div>
-              <svg class="person-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="m9 18 6-6-6-6"></path>
-              </svg>
-            </a>
-          {% endfor %}
-        </div>
-      {% endif %}
-    </section>
+  <div class="stat-row" style="margin-bottom: 20px;">
+    <div class="stat"><div class="stat-value">{{ stats.total }}</div><div class="stat-label">Enrolled people</div></div>
+    <div class="stat"><div class="stat-value">{{ stats.active }}</div><div class="stat-label">Active</div></div>
+    <div class="stat"><div class="stat-value">{{ stats.consent_granted }}</div><div class="stat-label">Consent granted</div></div>
+    <div class="stat"><div class="stat-value">{{ stats.consent_pending }}</div><div class="stat-label">Consent pending</div></div>
   </div>
 
-  <!-- Right column: profile (only rendered once a person is clicked) -->
-  {% if selected %}
-  <div class="right-col">
-      <section class="card" aria-label="Life Card editor">
-        <form method="post"
-              action="{{ url_for('save_person', person_id=selected['id']) }}"
-              enctype="multipart/form-data"
-              data-editor>
-          <div class="editor-head">
-            <h2>Life Card</h2>
-            <span class="editor-hint">Editing {{ selected['preferred_name'] }}</span>
-          </div>
-
-          <div class="photo-block">
-            <img class="photo-large"
-                 src="{{ url_for('photo', person_id=selected['id'], v=selected['photo_path'] or 'avatar') }}"
-                 alt="Photo of {{ selected['preferred_name'] }}"
-                 data-photo-preview>
-            <div class="photo-actions">
-              <label for="photo-upload">Change photo</label>
-              <input type="file" id="photo-upload" name="photo"
-                     accept="image/png,image/jpeg,image/webp" data-photo-input>
-              <span class="photo-hint">PNG, JPG or WEBP · one photo</span>
-              {% if selected['photo_path'] %}
-                <label class="remove-photo">
-                  <input type="checkbox" name="remove_photo"> Remove photo
-                </label>
-              {% endif %}
-            </div>
-          </div>
-
-          <div class="form-field">
-            <label for="preferred_name">Preferred name <span class="required">*</span></label>
-            <input type="text" id="preferred_name" name="preferred_name"
-                   value="{{ selected['preferred_name'] }}" maxlength="80"
-                   required data-field="preferred_name" placeholder="Sarah">
-          </div>
-
-          <div class="form-field">
-            <label for="relationship">Relationship</label>
-            <input type="text" id="relationship" name="relationship"
-                   value="{{ selected['relationship'] or '' }}" maxlength="120"
-                   data-field="relationship" placeholder="Your daughter">
-          </div>
-
-          <div class="form-field">
-            <label for="memory_cue">Memory cue</label>
-            <textarea id="memory_cue" name="memory_cue" maxlength="300"
-                      data-field="memory_cue"
-                      placeholder="You enjoy cooking together.">{{ selected['memory_cue'] or '' }}</textarea>
-            <span class="hint">Short, positive, and factual. Leave blank if no cue is wanted.</span>
-          </div>
-
-          <div class="form-field">
-            <label>Cue level</label>
-            <div class="level-picker" role="radiogroup" aria-label="Cue level">
-              {% for level, label in cue_levels.items() %}
-                <input type="radio" id="cue-{{ level }}" name="cue_level" value="{{ level }}"
-                       {{ 'checked' if selected['cue_level'] == level }}>
-                <label for="cue-{{ level }}">{{ label }}<span>{{ cue_descriptions[level] }}</span></label>
-              {% endfor %}
-            </div>
-          </div>
-
-          <div class="wearer-preview">
-            <div class="wp-label">What the wearer will see</div>
-            <div class="wp-name" data-preview-name>{{ selected['preferred_name'] }}</div>
-            <div class="wp-relationship" data-preview-relationship>{{ selected['relationship'] or '' }}</div>
-            <div class="wp-cue" data-preview-cue>{{ selected['memory_cue'] or '' }}</div>
-            <div class="wp-empty" data-preview-empty style="display:none;">Add a name to see the reminder.</div>
-          </div>
-
-          <details class="extra">
-            <summary>Consent, status &amp; more</summary>
-            <div class="extra-body">
-              <label class="check" for="active-toggle" style="margin-bottom:14px;">
-                <input type="checkbox" id="active-toggle" name="active" {{ 'checked' if selected['active'] }}>
-                <span class="check-text">
-                  <strong>Active</strong>
-                  <span>Paused people are never shown to the wearer.</span>
-                </span>
-              </label>
-
-              <div class="field-row">
-                <div class="form-field">
-                  <label for="consent_status">Consent status</label>
-                  <select id="consent_status" name="consent_status">
-                    {% for status in consent_statuses %}
-                      <option value="{{ status }}" {{ 'selected' if selected['consent_status'] == status }}>{{ status | capitalize }}</option>
-                    {% endfor %}
-                  </select>
-                </div>
-                <div class="form-field">
-                  <label for="consent_date">Consent date</label>
-                  <input type="date" id="consent_date" name="consent_date" value="{{ selected['consent_date'] or '' }}">
-                </div>
-              </div>
-
-              <div class="form-field">
-                <label for="consent_recorded_by">Consent recorded by</label>
-                <input type="text" id="consent_recorded_by" name="consent_recorded_by"
-                       value="{{ selected['consent_recorded_by'] or '' }}" maxlength="120" placeholder="Caregiver name">
-              </div>
-
-              <div class="field-row">
-                <div class="form-field">
-                  <label for="language">Language</label>
-                  <select id="language" name="language">
-                    {% for language in languages %}
-                      <option value="{{ language }}" {{ 'selected' if selected['language'] == language }}>{{ language }}</option>
-                    {% endfor %}
-                  </select>
-                </div>
-                <div class="form-field">
-                  <label for="cooldown_override">Cooldown override (s)</label>
-                  <input type="number" id="cooldown_override" name="cooldown_override" min="5" max="3600"
-                         value="{{ selected['cooldown_override'] or '' }}" placeholder="Use default">
-                </div>
-              </div>
-
-              <div class="form-field">
-                <label for="last_visit_note">Last-visit note <span class="hint">(optional)</span></label>
-                <textarea id="last_visit_note" name="last_visit_note" maxlength="300"
-                          placeholder="She visited recently.">{{ selected['last_visit_note'] or '' }}</textarea>
-              </div>
-
-              <label class="check" for="voice_enabled" style="margin-bottom:14px;">
-                <input type="checkbox" id="voice_enabled" name="voice_enabled" {{ 'checked' if selected['voice_enabled'] }}>
-                <span class="check-text">
-                  <strong>Family voice greeting</strong>
-                  <span>Play a short optional recording after a confident match.</span>
-                </span>
-              </label>
-
-              <div class="form-field">
-                <label for="voice_path">Voice clip path <span class="hint">(optional)</span></label>
-                <input type="text" id="voice_path" name="voice_path" maxlength="255"
-                       value="{{ selected['voice_path'] or '' }}" placeholder="data/{{ selected['preferred_name'] }}/voices/greeting.mp3">
-              </div>
-            </div>
-          </details>
-
-          <div class="editor-actions">
-            <button class="btn btn-text-danger" type="submit"
-                    formaction="{{ url_for('delete_person', person_id=selected['id']) }}"
-                    formmethod="post"
-                    data-confirm="Delete {{ selected['preferred_name'] }}'s Life Card, photos, and voice greeting? This cannot be undone."
-                    data-confirm-title="Delete person?"
-                    data-confirm-action="Delete person">
-              Delete person
-            </button>
-            <button class="btn" type="submit">Save changes</button>
-          </div>
-        </form>
-      </section>
-
-      <section class="camera-card" aria-label="Camera for {{ selected['preferred_name'] }}">
-        <div class="camera-head">
-          <span class="camera-title">Camera — photos for {{ selected['preferred_name'] }}</span>
-          <div class="camera-head-actions">
-            <button class="btn btn-secondary btn-sm" type="button"
-                    data-capture-photo data-person-id="{{ selected['id'] }}">
-              Capture photo
-            </button>
-            <button class="btn btn-secondary btn-sm" type="button" data-camera-start>Enable camera</button>
-            <span class="camera-badge" data-camera-badge>Camera off</span>
-          </div>
-        </div>
-        <div class="camera-view">
-          <video data-webcam autoplay muted playsinline></video>
-        </div>
-        <p class="camera-hint" data-camera-hint aria-live="polite">
-          Camera is off. Click “Enable camera” and allow access when your browser asks.
-        </p>
-        <p class="camera-status" data-capture-status aria-live="polite"></p>
-      </section>
-
-      <section class="card" aria-label="Example photo angles">
-        <h2>Example angles to capture</h2>
-        <p class="card-sub">Aim for a mix like these — a few varied photos work better than many similar ones.</p>
-        <div class="example-grid">
-          <figure class="example-tile">
-            <svg viewBox="0 0 120 96" role="img" aria-label="Straight-on example">
-              <ellipse cx="60" cy="50" rx="28" ry="34" fill="#DDEFEC" stroke="#1F6F6B" stroke-width="2.5"/>
-              <circle cx="48" cy="44" r="3" fill="#1B2B2A"/>
-              <circle cx="72" cy="44" r="3" fill="#1B2B2A"/>
-              <path d="M60 52 v10" stroke="#1F6F6B" stroke-width="2.5" stroke-linecap="round"/>
-              <path d="M50 72 Q60 79 70 72" fill="none" stroke="#1F6F6B" stroke-width="2.5" stroke-linecap="round"/>
-            </svg>
-            <figcaption><strong>Straight on</strong><span>Face the camera, both eyes visible, head level</span></figcaption>
-          </figure>
-          <figure class="example-tile">
-            <svg viewBox="0 0 120 96" role="img" aria-label="Slightly left example">
-              <path d="M86 12 H66 M71 7 l-6 5 6 5" fill="none" stroke="#B84A35" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-              <ellipse cx="60" cy="50" rx="28" ry="34" fill="#DDEFEC" stroke="#1F6F6B" stroke-width="2.5"/>
-              <path d="M87 42 q6 8 0 16" fill="none" stroke="#1F6F6B" stroke-width="2.5" stroke-linecap="round"/>
-              <circle cx="47" cy="44" r="3" fill="#1B2B2A"/>
-              <circle cx="64" cy="44" r="3" fill="#1B2B2A"/>
-              <path d="M51 52 v10" stroke="#1F6F6B" stroke-width="2.5" stroke-linecap="round"/>
-              <path d="M41 72 Q51 79 61 72" fill="none" stroke="#1F6F6B" stroke-width="2.5" stroke-linecap="round"/>
-            </svg>
-            <figcaption><strong>Slightly left</strong><span>Turn the head a little to one side (~30°)</span></figcaption>
-          </figure>
-          <figure class="example-tile">
-            <svg viewBox="0 0 120 96" role="img" aria-label="Slightly right example">
-              <path d="M34 12 H54 M49 7 l6 5 -6 5" fill="none" stroke="#B84A35" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-              <ellipse cx="60" cy="50" rx="28" ry="34" fill="#DDEFEC" stroke="#1F6F6B" stroke-width="2.5"/>
-              <path d="M33 42 q-6 8 0 16" fill="none" stroke="#1F6F6B" stroke-width="2.5" stroke-linecap="round"/>
-              <circle cx="56" cy="44" r="3" fill="#1B2B2A"/>
-              <circle cx="73" cy="44" r="3" fill="#1B2B2A"/>
-              <path d="M69 52 v10" stroke="#1F6F6B" stroke-width="2.5" stroke-linecap="round"/>
-              <path d="M59 72 Q69 79 79 72" fill="none" stroke="#1F6F6B" stroke-width="2.5" stroke-linecap="round"/>
-            </svg>
-            <figcaption><strong>Slightly right</strong><span>Turn the other way, still looking at the camera</span></figcaption>
-          </figure>
-          <figure class="example-tile">
-            <svg viewBox="0 0 120 96" role="img" aria-label="Expressions and glasses example">
-              <ellipse cx="60" cy="50" rx="28" ry="34" fill="#DDEFEC" stroke="#1F6F6B" stroke-width="2.5"/>
-              <circle cx="48" cy="44" r="3" fill="#1B2B2A"/>
-              <circle cx="72" cy="44" r="3" fill="#1B2B2A"/>
-              <rect x="38" y="37" width="19" height="14" rx="4" fill="none" stroke="#1F6F6B" stroke-width="2.5"/>
-              <rect x="63" y="37" width="19" height="14" rx="4" fill="none" stroke="#1F6F6B" stroke-width="2.5"/>
-              <path d="M57 42 H63" stroke="#1F6F6B" stroke-width="2.5"/>
-              <path d="M60 56 v7" stroke="#1F6F6B" stroke-width="2.5" stroke-linecap="round"/>
-              <path d="M48 70 Q60 82 72 70" fill="none" stroke="#1F6F6B" stroke-width="2.5" stroke-linecap="round"/>
-            </svg>
-            <figcaption><strong>Expressions &amp; glasses</strong><span>Smile and neutral looks, with and without glasses</span></figcaption>
-          </figure>
-        </div>
-      </section>
-
-      <section class="card" aria-label="Enrolment photos">
-        <div class="editor-head">
-          <h2>Enrolment photos</h2>
-          <span class="editor-hint"><span data-photo-count>{{ enrolment_photos | length }}</span> saved</span>
-        </div>
-        <p class="card-sub">
-          Capture 5–10 photos in different lighting and angles. They stay on this device in
-          <code>data/{{ selected['preferred_name'] }}/photos/</code> and can be used later to
-          train the face model.
-        </p>
-
-        <div class="thumb-grid" data-enrolment-gallery>
-          {% for ph in enrolment_photos %}
-            <div class="thumb" data-photo-id="{{ ph['id'] }}">
-              <img src="{{ url_for('enrolment_photo', photo_id=ph['id']) }}" alt="Enrolment photo {{ loop.index }}">
-              <div class="thumb-actions">
-                <form method="post" action="{{ url_for('set_primary_photo', person_id=selected['id'], photo_id=ph['id']) }}">
-                  <button class="thumb-btn" type="submit" title="Use as profile photo" aria-label="Use as profile photo">★</button>
-                </form>
-                <form method="post" action="{{ url_for('delete_enrolment_photo_route', person_id=selected['id'], photo_id=ph['id']) }}"
-                      data-confirm="Remove this photo? The file will be deleted from this computer."
-                      data-confirm-title="Remove photo?"
-                      data-confirm-action="Remove photo">
-                  <button class="thumb-btn danger" type="submit" title="Delete photo" aria-label="Delete photo">×</button>
-                </form>
-              </div>
-            </div>
-          {% endfor %}
-        </div>
-        <p class="thumb-empty" data-gallery-empty {{ 'style=display:none' if enrolment_photos }}>
-          No enrolment photos yet. Use the camera above to capture photos or upload below.
-        </p>
-
-        <form class="upload-row" method="post" enctype="multipart/form-data"
-              action="{{ url_for('upload_enrolment_photos', person_id=selected['id']) }}">
-          <input type="file" name="photos" accept="image/png,image/jpeg,image/webp" multiple>
-          <button class="btn btn-secondary btn-sm" type="submit">Upload photos</button>
-        </form>
-      </section>
-
-      <section class="card" aria-label="Family voice greeting">
-        <div class="editor-head">
-          <h2>Family voice greeting</h2>
-          {% if selected['voice_path'] %}<span class="badge badge-active">Saved</span>{% endif %}
-        </div>
-        <p class="card-sub">
-          Optional. Record a short greeting such as “Hi Mum, it’s Sarah.” Your browser will ask for
-          microphone permission.
-        </p>
-
-        <audio class="voice-player" controls data-audio-preview
-               {% if selected['voice_path'] %}src="{{ url_for('voice', person_id=selected['id'], v=selected['voice_path']) }}"{% else %}style="display:none"{% endif %}></audio>
-
-        <div class="btn-row" style="margin-top: 12px;">
-          <button class="btn btn-secondary btn-sm" type="button"
-                  data-record-audio data-person-id="{{ selected['id'] }}">● Record</button>
-          <button class="btn btn-secondary btn-sm" type="button" data-stop-audio disabled>■ Stop</button>
-          {% if selected['voice_path'] %}
-            <form method="post" action="{{ url_for('delete_voice', person_id=selected['id']) }}"
-                  data-confirm="Remove the recorded voice greeting? The audio file will be deleted."
-                  data-confirm-title="Remove voice greeting?"
-                  data-confirm-action="Remove greeting">
-              <button class="btn btn-text-danger btn-sm" type="submit">Remove</button>
-            </form>
-          {% endif %}
-        </div>
-        <p class="hint" data-record-status aria-live="polite"></p>
-
-        <details class="extra">
-          <summary>Or upload an audio file</summary>
-          <div class="extra-body">
-            <form class="upload-row" method="post" enctype="multipart/form-data"
-                  action="{{ url_for('upload_voice', person_id=selected['id']) }}">
-              <input type="file" name="audio" accept="audio/*">
-              <button class="btn btn-secondary btn-sm" type="submit">Upload audio</button>
-            </form>
-          </div>
-        </details>
-      </section>
+  <div class="people-tools">
+    <label class="sr-only" for="people-search">Search people</label>
+    <input type="search" id="people-search" data-people-search
+           placeholder="Search by name or relationship…" autocomplete="off">
   </div>
-  {% endif %}
-</div>
+
+  <div class="people-grid" aria-label="Enrolled people">
+    {% for person in people %}
+      <a class="person-card {{ 'is-paused' if not person['active'] }}" data-person-card
+         href="{{ url_for('life_card', person_id=person['id']) }}">
+        <img class="person-photo" src="{{ url_for('photo', person_id=person['id'], v=person['photo_path'] or 'avatar') }}" alt="">
+        <div class="person-info">
+          <div class="person-name">{{ person['preferred_name'] }}</div>
+          <div class="person-relationship">{{ person['relationship'] or 'Relationship not set' }}</div>
+          <div class="person-badges">
+            <span class="badge badge-level-{{ person['cue_level'] }}">Level {{ person['cue_level'] }}</span>
+            {% if not person['active'] %}<span class="badge badge-paused">Paused</span>{% endif %}
+            {% if person['consent_status'] == 'granted' %}
+              <span class="badge badge-active">Consent</span>
+            {% elif person['consent_status'] == 'pending' %}
+              <span class="badge badge-warn">Consent pending</span>
+            {% elif person['consent_status'] == 'withdrawn' %}
+              <span class="badge badge-danger">Consent withdrawn</span>
+            {% else %}
+              <span class="badge badge-danger">Consent declined</span>
+            {% endif %}
+          </div>
+        </div>
+        <svg class="person-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m9 18 6-6-6-6"></path>
+        </svg>
+      </a>
+    {% endfor %}
+  </div>
+  <p class="thumb-empty" data-people-noresults style="display:none">No one matches your search.</p>
 {% endif %}
 {% endblock %}

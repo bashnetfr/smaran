@@ -514,8 +514,29 @@
     );
   }
 
+  // -------------------------------------------------------------------------
+  // People list search/filter
+  // -------------------------------------------------------------------------
+  function initPeopleSearch() {
+    const input = document.querySelector("[data-people-search]");
+    if (!input) return;
+    const cards = Array.prototype.slice.call(document.querySelectorAll("[data-person-card]"));
+    const noResults = document.querySelector("[data-people-noresults]");
+    input.addEventListener("input", function () {
+      const query = input.value.trim().toLowerCase();
+      let visible = 0;
+      cards.forEach(function (card) {
+        const match = !query || card.textContent.toLowerCase().indexOf(query) !== -1;
+        card.style.display = match ? "" : "none";
+        if (match) visible += 1;
+      });
+      if (noResults) noResults.style.display = visible ? "none" : "";
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     initScrollRestoration();
+    initPeopleSearch();
     initEditor();
     initPhotoPreviews();
     initWebcam();

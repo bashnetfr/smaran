@@ -11,10 +11,12 @@ locally so a face model can be trained later.
 
 ## Features
 
-- **People / Life Cards** — add, edit, pause, and delete people.
-- **Camera in the profile** — once a person exists, their People page profile
-  includes the live camera (`getUserMedia`, mirrored). There is no standalone
-  camera tab. Captures are written to the local database and stored under
+- **People** — a searchable grid of enrolled people with stats; click a card
+  to open their page.
+- **Life Card page** (`/people/<id>/life-card`) — edit, pause, and delete the
+  person; includes the live camera (`getUserMedia`, mirrored), example angles,
+  enrolment gallery, and voice greeting. There is no standalone camera tab.
+  Captures are written to the local database and stored under
   `data/<person name>/photos/`.
 - **Enrolment photos** — capture frames from the profile camera or upload
   multiple photos, stored in `data/<person name>/photos/` for future model
@@ -88,7 +90,7 @@ bootstrap.py       Re-exec helper for virtualenv
 dashboard.py       Flask app, routes, webcam/photo/audio endpoints
 database.py        SQLite schema and CRUD
 run.sh             One-command launcher
-templates/         Jinja pages (people, add person, reminders, privacy)
+templates/         Jinja pages (people list, add person, life card, reminders, privacy)
 static/            style.css and dashboard.js
 data/              Local SQLite DB, photos, enrolment images, voice clips
 uidesign.md        UI specification
