@@ -640,6 +640,28 @@ def add_person():
     )
 
 
+def _next_section_anchor(cue_level, current: str) -> str:
+    """Next vertical tab after `current` (wraps around at the end)."""
+    order = ["life-card", "consent", "camera", "photos"]
+    if int(cue_level or 1) >= 2:
+        order.append("voice")
+    try:
+        index = order.index(current)
+    except ValueError:
+        return order[0]
+    return order[(index + 1) % len(order)]
+
+
+def _redirect_next_section(person_id: int, cue_level, current: str):
+    return redirect(
+        url_for(
+            "life_card",
+            person_id=person_id,
+            _anchor=_next_section_anchor(cue_level, current),
+        )
+    )
+
+
 @app.route("/people/<int:person_id>/save", methods=["POST"])
 def save_person(person_id: int):
     person = db.get_person(person_id)
@@ -660,6 +682,8 @@ def save_person(person_id: int):
         remove_photo(old_photo)
         rename_person_folder(person, payload["preferred_name"])
         flash(f"{payload['preferred_name']}'s Life Card was saved.", "success")
+        # Saved: advance to the next vertical tab.
+        return _redirect_next_section(person_id, payload["cue_level"], "life-card")
     return redirect(url_for("life_card", person_id=person_id, _anchor="life-card"))
 
 
@@ -681,7 +705,8 @@ def save_consent(person_id: int):
     )
     db.update_person(person_id, data)
     flash("Consent saved.", "success")
-    return redirect(url_for("life_card", person_id=person_id, _anchor="consent"))
+    # Saved: advance to the next vertical tab (Camera).
+    return _redirect_next_section(person_id, person["cue_level"], "consent")
 
 
 @app.route("/people/<int:person_id>")
@@ -769,6 +794,12 @@ def upload_enrolment_photos(person_id: int):
         return redirect(url_for("people"))
 
     destination = url_for("life_card", person_id=person_id, _anchor="photos")
+    next_destination = url_for(
+        "life_card",
+        person_id=person_id,
+        _anchor=_next_section_anchor(person["cue_level"], "photos"),
+    )
+    upload_succeeded = False
 
     segment = person_folder_segment(person)
     directory = person_subdir(person, "photos")
@@ -786,12 +817,14 @@ def upload_enrolment_photos(person_id: int):
         flash(str(error), "error")
     else:
         if saved:
+            upload_succeeded = True
             # Enrolment uploads never change the profile picture; that is set
             # only via the Life Card editor upload or the gallery star (★).
             flash(f"{len(saved)} photo(s) uploaded to data/{segment}/photos/.", "success")
         else:
             flash("Choose at least one image to upload.", "error")
-    return redirect(destination)
+    # Saved uploads advance to the next tab; failures stay on Photos.
+    return redirect(next_destination if upload_succeeded else destination)
 
 
 @app.route("/people/<int:person_id>/photos/capture", methods=["POST"])
@@ -916,6 +949,8 @@ def upload_voice(person_id: int):
         flash(str(error), "error")
     else:
         flash("Voice greeting saved.", "success")
+        # Saved: advance to the next tab (wraps back to Life Card).
+        return _redirect_next_section(person_id, person["cue_level"], "voice")
     return redirect(url_for("life_card", person_id=person_id, _anchor="voice"))
 
 
