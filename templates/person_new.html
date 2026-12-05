@@ -87,24 +87,20 @@
           </label>
 
           <div class="field-row">
-            <div class="form-field">
+            <div class="form-field consent-missing">
               <label for="consent_status">Consent status</label>
               <select id="consent_status" name="consent_status">
                 {% for status in consent_statuses %}
                   <option value="{{ status }}" {{ 'selected' if status == 'pending' }}>{{ status | capitalize }}</option>
                 {% endfor %}
               </select>
+              <span class="hint">Consent date is always today ({{ today }}).</span>
             </div>
             <div class="form-field">
-              <label for="consent_date">Consent date</label>
-              <input type="date" id="consent_date" name="consent_date">
+              <label for="consent_recorded_by">Consent recorded by</label>
+              <input type="text" id="consent_recorded_by" name="consent_recorded_by"
+                     maxlength="120" placeholder="Caregiver name">
             </div>
-          </div>
-
-          <div class="form-field">
-            <label for="consent_recorded_by">Consent recorded by</label>
-            <input type="text" id="consent_recorded_by" name="consent_recorded_by"
-                   maxlength="120" placeholder="Caregiver name">
           </div>
 
           <div class="form-field">

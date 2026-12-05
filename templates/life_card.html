@@ -5,7 +5,12 @@
   <div>
     <p class="eyebrow">People / Life Card</p>
     <h1>{{ selected['preferred_name'] }}</h1>
-    <p>{{ selected['relationship'] or 'Relationship not set' }}</p>
+    <p>{{ selected['relationship'] or 'Relationship not set' }}
+      {% if selected['consent_status'] == 'pending' %}· <span class="badge badge-warn">Consent pending</span>
+      {% elif selected['consent_status'] == 'declined' %}· <span class="badge badge-danger">Consent declined</span>
+      {% elif selected['consent_status'] == 'withdrawn' %}· <span class="badge badge-danger">Consent withdrawn</span>
+      {% endif %}
+    </p>
   </div>
   <a class="btn btn-secondary" href="{{ url_for('people') }}">← Back to people</a>
 </div>
@@ -100,40 +105,29 @@
               </label>
 
               <div class="field-row">
-                <div class="form-field">
+                <div class="form-field{{ ' consent-missing' if selected['consent_status'] != 'granted' }}">
                   <label for="consent_status">Consent status</label>
                   <select id="consent_status" name="consent_status">
                     {% for status in consent_statuses %}
                       <option value="{{ status }}" {{ 'selected' if selected['consent_status'] == status }}>{{ status | capitalize }}</option>
                     {% endfor %}
                   </select>
+                  <span class="hint">Consent date is always today ({{ today }}).</span>
                 </div>
                 <div class="form-field">
-                  <label for="consent_date">Consent date</label>
-                  <input type="date" id="consent_date" name="consent_date" value="{{ selected['consent_date'] or '' }}">
+                  <label for="consent_recorded_by">Consent recorded by</label>
+                  <input type="text" id="consent_recorded_by" name="consent_recorded_by"
+                         value="{{ selected['consent_recorded_by'] or '' }}" maxlength="120" placeholder="Caregiver name">
                 </div>
               </div>
 
               <div class="form-field">
-                <label for="consent_recorded_by">Consent recorded by</label>
-                <input type="text" id="consent_recorded_by" name="consent_recorded_by"
-                       value="{{ selected['consent_recorded_by'] or '' }}" maxlength="120" placeholder="Caregiver name">
-              </div>
-
-              <div class="field-row">
-                <div class="form-field">
-                  <label for="language">Language</label>
-                  <select id="language" name="language">
-                    {% for language in languages %}
-                      <option value="{{ language }}" {{ 'selected' if selected['language'] == language }}>{{ language }}</option>
-                    {% endfor %}
-                  </select>
-                </div>
-                <div class="form-field">
-                  <label for="cooldown_override">Cooldown override (s)</label>
-                  <input type="number" id="cooldown_override" name="cooldown_override" min="5" max="3600"
-                         value="{{ selected['cooldown_override'] or '' }}" placeholder="Use default">
-                </div>
+                <label for="language">Language</label>
+                <select id="language" name="language">
+                  {% for language in languages %}
+                    <option value="{{ language }}" {{ 'selected' if selected['language'] == language }}>{{ language }}</option>
+                  {% endfor %}
+                </select>
               </div>
 
             </div>

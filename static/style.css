@@ -490,6 +490,12 @@ details.extra > summary:focus-visible { outline-color: rgba(31, 111, 107, 0.45);
 .remove-photo input { accent-color: var(--accent); }
 
 .form-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+.form-field.consent-missing {
+  background: var(--warning-soft);
+  border: 1.5px solid var(--warning);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+}
 .form-field > label { font-weight: 600; font-size: 13.5px; }
 .form-field .hint { color: var(--muted); font-size: 12px; }
 .required { color: var(--accent); }

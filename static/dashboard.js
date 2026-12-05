@@ -579,9 +579,25 @@
     });
   }
 
+  // -------------------------------------------------------------------------
+  // Highlight the consent field in yellow until consent is granted
+  // -------------------------------------------------------------------------
+  function initConsentHighlight() {
+    const select = document.querySelector("#consent_status");
+    if (!select) return;
+    const field = select.closest(".form-field");
+    if (!field) return;
+    function update() {
+      field.classList.toggle("consent-missing", select.value !== "granted");
+    }
+    select.addEventListener("change", update);
+    update();
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     initScrollRestoration();
     initLifeCardTabs();
+    initConsentHighlight();
     initPeopleSearch();
     initEditor();
     initPhotoPreviews();

@@ -8,6 +8,7 @@ caregiver dashboard.
 from __future__ import annotations
 
 import sqlite3
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -166,6 +167,8 @@ def _clean_person(data: dict[str, Any]) -> dict[str, Any]:
 
     status = (cleaned.get("consent_status") or "pending").strip().lower()
     cleaned["consent_status"] = status if status in {"pending", "granted", "declined", "withdrawn"} else "pending"
+    # The consent date is always the current date.
+    cleaned["consent_date"] = date.today().isoformat()
 
     cleaned["consent_recorded_by"] = (cleaned.get("consent_recorded_by") or "").strip() or None
     cleaned["consent_date"] = (cleaned.get("consent_date") or "").strip() or None

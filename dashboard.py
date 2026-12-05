@@ -19,6 +19,7 @@ import subprocess
 import tempfile
 import time
 import uuid
+from datetime import date
 from pathlib import Path
 
 from bootstrap import ensure_venv
@@ -503,6 +504,7 @@ def inject_globals():
         "cue_levels": CUE_LEVELS,
         "cue_descriptions": CUE_DESCRIPTIONS,
         "consent_statuses": CONSENT_STATUSES,
+        "today": date.today().isoformat(),
     }
 
 
