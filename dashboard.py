@@ -14,6 +14,7 @@ from __future__ import annotations
 import html
 import mimetypes
 import os
+import shutil
 import time
 import uuid
 from pathlib import Path
@@ -109,37 +110,310 @@ def save_photo(upload, directory: Path = PHOTO_DIR) -> str | None:
     )
 
 
-def save_audio(upload) -> str | None:
+def save_audio(upload, directory: Path = VOICE_DIR) -> str | None:
     """Save a validated audio upload and return the generated filename."""
     return _save_upload(
         upload,
-        VOICE_DIR,
+        directory,
         ALLOWED_AUDIO_EXTENSIONS,
         "Audio must be a WEBM, OGG, WAV, MP3, M4A, or MP4 file.",
     )
 
 
-def remove_file(directory: Path, filename: str | None) -> None:
-    if not filename:
+# ---------------------------------------------------------------------------
+# Per-person folders under data/
+#
+# Layout:  data/<Preferred Name>/photos/   enrolment + camera captures
+#          data/<Preferred Name>/pfp/      Life Card profile picture
+#          data/<Preferred Name>/voices/   voice greeting
+#
+# The database stores paths relative to data/, e.g. "hardik/photos/<uuid>.png".
+# Legacy flat files (data/enrolment/, data/photos/, data/voices/) are still
+# found as fallbacks and are migrated by _migrate_legacy_layout() on startup.
+# ---------------------------------------------------------------------------
+
+RESERVED_DATA_NAMES = {"photos", "enrolment", "voices"}
+
+
+def _sanitize_person_folder(name: str | None, person_id: int | None = None) -> str:
+    """Folder segment for a preferred name, kept readable and path-safe."""
+    raw = (name or "").strip().replace("\\", "/")
+    parts = [part.strip() for part in raw.split("/") if part.strip() not in ("", ".", "..")]
+    raw = "-".join(parts)
+    raw = "".join(character for character in raw if ord(character) >= 32).strip()
+    raw = raw.strip(" .")
+    if not raw or raw.lower() in RESERVED_DATA_NAMES or raw.lower() == "memory_cues.db":
+        raw = f"person-{person_id}" if person_id else "person"
+    return raw[:80].rstrip(" .") or (f"person-{person_id}" if person_id else "person")
+
+
+def _folder_from_rel(relative: str | None) -> str | None:
+    if relative and "/" in relative:
+        segment = relative.split("/", 1)[0]
+        if segment and segment not in (".", ".."):
+            return segment
+    return None
+
+
+def _person_segment_from_refs(person) -> str | None:
+    """Actual on-disk folder segment implied by a person's stored paths."""
+    if person is None:
+        return None
+    keys = person.keys()
+    for field in ("photo_path", "voice_path"):
+        if field in keys:
+            segment = _folder_from_rel(person[field])
+            if segment:
+                return segment
+    if "id" in keys:
+        for enrolment in db.list_enrolment_photos(person["id"]):
+            segment = _folder_from_rel(enrolment["filename"])
+            if segment:
+                return segment
+    return None
+
+
+def unique_person_folder(
+    name: str | None,
+    person_id: int | None = None,
+    own_segment: str | None = None,
+) -> str:
+    """Preferred-name folder, suffixed only when another person/folder uses it."""
+    base = _sanitize_person_folder(name, person_id)
+    taken: set[str] = set()
+    for other in db.list_people():
+        if person_id is not None and other["id"] == person_id:
+            continue
+        segment = _person_segment_from_refs(other) or _sanitize_person_folder(
+            other["preferred_name"], other["id"]
+        )
+        taken.add(segment.lower())
+
+    def _free(candidate: str) -> bool:
+        if candidate.lower() in taken:
+            return False
+        if candidate != own_segment and (DATA_DIR / candidate).exists():
+            return False
+        return True
+
+    if _free(base):
+        return base
+    candidate = f"{base}-{person_id}" if person_id else base
+    counter = 2
+    while not _free(candidate):
+        candidate = f"{base}-{counter}"
+        counter += 1
+    return candidate
+
+
+def person_folder_segment(person) -> str:
+    """The folder segment belonging to this person (existing refs win)."""
+    actual = _person_segment_from_refs(person)
+    if actual:
+        return actual
+    return unique_person_folder(person["preferred_name"], person["id"])
+
+
+def person_subdir(person, subfolder: str) -> Path:
+    directory = DATA_DIR / person_folder_segment(person) / subfolder
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory
+
+
+def _data_candidates(relative: str | None, person=None, subfolder: str | None = None) -> list[Path]:
+    """Possible on-disk locations for a stored path, newest layout first."""
+    if not relative:
+        return []
+    basename = relative.rsplit("/", 1)[-1]
+    candidates = [DATA_DIR / relative]
+    if person is not None and subfolder:
+        candidates.append(DATA_DIR / person_folder_segment(person) / subfolder / basename)
+    if "/" not in relative:
+        candidates.extend([ENROLMENT_DIR / relative, PHOTO_DIR / relative, VOICE_DIR / relative])
+    unique: list[Path] = []
+    for candidate in candidates:
+        if candidate not in unique:
+            unique.append(candidate)
+    return unique
+
+
+def _resolve_data_path(relative: str | None, person=None, subfolder: str | None = None) -> Path | None:
+    for candidate in _data_candidates(relative, person, subfolder):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _prune_empty_parents(path: Path) -> None:
+    parent = path.parent
+    while parent != DATA_DIR and DATA_DIR in parent.parents:
+        try:
+            parent.rmdir()
+        except OSError:
+            break
+        parent = parent.parent
+
+
+def remove_data_file(relative: str | None) -> None:
+    """Delete a file referenced by a data-relative path (or legacy basename)."""
+    if not relative:
         return
-    target = directory / filename
+    target = _resolve_data_path(relative) or (DATA_DIR / relative)
     try:
-        if target.is_file() and target.parent == directory:
+        if target.is_file() and DATA_DIR in target.resolve().parents:
             target.unlink()
+            _prune_empty_parents(target)
     except OSError:
         pass
 
 
 def remove_photo(filename: str | None) -> None:
-    remove_file(PHOTO_DIR, filename)
+    """Remove a profile-picture file.
+
+    Only pfp/ files are deleted here: a profile picture promoted from the
+    enrolment gallery still lives in photos/ and must survive profile changes.
+    """
+    if not filename:
+        return
+    if "/pfp/" in filename or filename.startswith("pfp/"):
+        remove_data_file(filename)
+    elif "/" not in filename:
+        legacy = PHOTO_DIR / filename
+        try:
+            if legacy.is_file():
+                legacy.unlink()
+        except OSError:
+            pass
 
 
 def remove_enrolment_photo(filename: str | None) -> None:
-    remove_file(ENROLMENT_DIR, filename)
+    remove_data_file(filename)
 
 
 def remove_voice(filename: str | None) -> None:
-    remove_file(VOICE_DIR, filename)
+    remove_data_file(filename)
+
+
+def remove_person_folder(person) -> None:
+    """Delete the person's whole data/<name>/ folder tree."""
+    segment = _person_segment_from_refs(person) or _sanitize_person_folder(
+        person["preferred_name"], person["id"]
+    )
+    if segment.lower() in RESERVED_DATA_NAMES:
+        return
+    target = DATA_DIR / segment
+    if target.parent == DATA_DIR and target.is_dir():
+        shutil.rmtree(target, ignore_errors=True)
+
+
+def existing_enrolment_photos(person_id: int) -> list:
+    """Enrolment rows whose image file still exists on disk."""
+    person = db.get_person(person_id)
+    photos = []
+    for row in db.list_enrolment_photos(person_id):
+        candidates = _data_candidates(row["filename"], person, "photos")
+        if any(candidate.is_file() for candidate in candidates):
+            photos.append(row)
+    return photos
+
+
+def _migrate_legacy_layout() -> None:
+    """Move flat data/photos|enrolment|voices files into per-person folders.
+
+    Idempotent: rows already storing "<name>/<subfolder>/<file>" are untouched.
+    """
+    people = sorted(db.list_people(), key=lambda row: row["id"])
+    for person in people:
+        segment = _person_segment_from_refs(person) or unique_person_folder(
+            person["preferred_name"], person["id"]
+        )
+        mapping: dict[str, str] = {}
+        for enrolment in db.list_enrolment_photos(person["id"]):
+            filename = enrolment["filename"]
+            if "/" in filename:
+                continue
+            new_relative = f"{segment}/photos/{filename}"
+            source = ENROLMENT_DIR / filename
+            if source.is_file():
+                destination = DATA_DIR / new_relative
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                source.rename(destination)
+            db.update_enrolment_photo_filename(enrolment["id"], new_relative)
+            mapping[filename] = new_relative
+
+        photo = person_photo_filename(person)
+        if photo and "/" not in photo:
+            if photo in mapping:
+                new_photo = mapping[photo]
+            elif (PHOTO_DIR / photo).is_file():
+                destination = DATA_DIR / segment / "pfp" / photo
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                (PHOTO_DIR / photo).rename(destination)
+                new_photo = f"{segment}/pfp/{photo}"
+            elif (ENROLMENT_DIR / photo).is_file():
+                destination = DATA_DIR / segment / "photos" / photo
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                (ENROLMENT_DIR / photo).rename(destination)
+                new_photo = f"{segment}/photos/{photo}"
+            else:
+                new_photo = f"{segment}/pfp/{photo}"
+            db.set_person_photo(person["id"], new_photo)
+
+        fresh = db.get_person(person["id"])
+        voice = _person_voice_filename(fresh) if fresh is not None else None
+        if voice and "/" not in voice:
+            source = VOICE_DIR / voice
+            if source.is_file():
+                destination = DATA_DIR / segment / "voices" / voice
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                source.rename(destination)
+            db.set_person_voice(
+                person["id"],
+                f"{segment}/voices/{voice}",
+                bool(fresh["voice_enabled"]) if fresh is not None else False,
+            )
+
+
+def rename_person_folder(old_person, new_name: str) -> None:
+    """Rename data/<old name>/ to the new preferred name and rewrite DB paths."""
+    person_id = old_person["id"]
+    old_segment = _person_segment_from_refs(old_person) or _sanitize_person_folder(
+        old_person["preferred_name"], person_id
+    )
+    new_segment = unique_person_folder(new_name, person_id, own_segment=old_segment)
+    if new_segment == old_segment:
+        return
+
+    old_dir = DATA_DIR / old_segment
+    new_dir = DATA_DIR / new_segment
+    counter = 2
+    while new_dir.exists() and new_dir != old_dir:
+        new_segment = f"{new_segment}-{counter}"
+        new_dir = DATA_DIR / new_segment
+        counter += 1
+    if old_dir.is_dir():
+        old_dir.rename(new_dir)
+
+    current = db.get_person(person_id)
+    if current is None:
+        return
+    prefix = old_segment + "/"
+    photo = person_photo_filename(current)
+    if photo and photo.startswith(prefix):
+        db.set_person_photo(person_id, new_segment + photo[len(old_segment):])
+    voice = _person_voice_filename(current)
+    if voice and voice.startswith(prefix):
+        db.set_person_voice(
+            person_id,
+            new_segment + voice[len(old_segment):],
+            bool(current["voice_enabled"]),
+        )
+    for enrolment in db.list_enrolment_photos(person_id):
+        filename = enrolment["filename"]
+        if filename.startswith(prefix):
+            db.update_enrolment_photo_filename(
+                enrolment["id"], new_segment + filename[len(old_segment):]
+            )
 
 
 @app.context_processor
@@ -152,8 +426,15 @@ def inject_globals():
     }
 
 
-def _person_form_payload(existing_photo: str | None = None) -> tuple[dict, str | None, str | None]:
-    """Build a person payload and work out photo add/remove actions."""
+def _person_form_payload(
+    existing_photo: str | None = None, person=None
+) -> tuple[dict, str | None, str | None]:
+    """Build a person payload and work out photo add/remove actions.
+
+    A newly uploaded profile picture is saved under
+    data/<person folder>/pfp/; the payload then stores that data-relative
+    path (e.g. "hardik/pfp/<uuid>.png").
+    """
     payload = {
         "preferred_name": request.form.get("preferred_name", ""),
         "full_name": request.form.get("full_name", ""),
@@ -172,7 +453,18 @@ def _person_form_payload(existing_photo: str | None = None) -> tuple[dict, str |
         "active": request.form.get("active") == "on",
     }
 
-    new_photo = save_photo(request.files.get("photo"))
+    upload = request.files.get("photo")
+    new_photo = None
+    if upload is not None and upload.filename:
+        if person is not None:
+            segment = person_folder_segment(person)
+        else:
+            segment = unique_person_folder(payload["preferred_name"])
+        pfp_dir = DATA_DIR / segment / "pfp"
+        pfp_dir.mkdir(parents=True, exist_ok=True)
+        saved_name = save_photo(upload, pfp_dir)
+        if saved_name:
+            new_photo = f"{segment}/pfp/{saved_name}"
     old_photo_to_remove = None
     if new_photo:
         payload["photo_path"] = new_photo
@@ -202,7 +494,7 @@ def people():
         selected = next((row for row in rows if row["id"] == selected_id), None)
     if selected is None and rows:
         selected = rows[0]
-    enrolment_photos = db.list_enrolment_photos(selected["id"]) if selected else []
+    enrolment_photos = existing_enrolment_photos(selected["id"]) if selected else []
     return render_template(
         "people.html",
         active_page="people",
@@ -221,7 +513,7 @@ def camera():
     selected = next((row for row in rows if row["id"] == selected_id), None)
     if selected is None and rows:
         selected = rows[0]
-    enrolment_photos = db.list_enrolment_photos(selected["id"]) if selected else []
+    enrolment_photos = existing_enrolment_photos(selected["id"]) if selected else []
     return render_template(
         "camera.html",
         active_page="camera",
@@ -244,6 +536,10 @@ def add_person():
             remove_photo(new_photo)
             flash(str(error), "error")
         else:
+            created = db.get_person(person_id)
+            if created is not None:
+                for subfolder in ("photos", "pfp", "voices"):
+                    person_subdir(created, subfolder)
             flash(f"{payload['preferred_name']} was added.", "success")
             return redirect(url_for("people", person=person_id))
     return render_template(
@@ -262,13 +558,16 @@ def save_person(person_id: int):
 
     try:
         new_photo = None
-        payload, new_photo, old_photo = _person_form_payload(person_photo_filename(person))
+        payload, new_photo, old_photo = _person_form_payload(
+            person_photo_filename(person), person
+        )
         db.update_person(person_id, payload)
     except ValueError as error:
         remove_photo(new_photo)
         flash(str(error), "error")
     else:
         remove_photo(old_photo)
+        rename_person_folder(person, payload["preferred_name"])
         flash(f"{payload['preferred_name']}'s Life Card was saved.", "success")
     return redirect(url_for("people", person=person_id))
 
@@ -300,8 +599,9 @@ def delete_person(person_id: int):
         return redirect(url_for("people"))
     for enrolment in db.list_enrolment_photos(person_id):
         remove_enrolment_photo(enrolment["filename"])
-    remove_voice(person["voice_path"])
+    remove_voice(person["voice_path"] if "voice_path" in person.keys() else None)
     remove_photo(person_photo_filename(person))
+    remove_person_folder(person)
     db.delete_person(person_id)
     flash(f"{person['preferred_name']} and their Life Card were deleted.", "success")
     return redirect(url_for("people"))
@@ -314,10 +614,10 @@ def photo(person_id: int):
         abort(404)
     filename = person_photo_filename(person)
     if filename:
-        if (PHOTO_DIR / filename).is_file():
-            return send_from_directory(PHOTO_DIR, filename, max_age=86400)
-        if (ENROLMENT_DIR / filename).is_file():
-            return send_from_directory(ENROLMENT_DIR, filename, max_age=86400)
+        for subfolder in ("pfp", "photos"):
+            target = _resolve_data_path(filename, person, subfolder)
+            if target is not None:
+                return send_from_directory(target.parent, target.name, max_age=86400)
     return Response(avatar_svg(person["preferred_name"]), mimetype="image/svg+xml")
 
 
@@ -331,13 +631,19 @@ def avatar(name: str):
 # ---------------------------------------------------------------------------
 
 def _store_enrolment_photo(person_id: int, upload) -> int | None:
-    filename = save_photo(upload, ENROLMENT_DIR)
+    person = db.get_person(person_id)
+    if person is None:
+        return None
+    segment = person_folder_segment(person)
+    directory = person_subdir(person, "photos")
+    filename = save_photo(upload, directory)
     if not filename:
         return None
+    relative = f"{segment}/photos/{filename}"
     try:
-        return db.add_enrolment_photo(person_id, filename)
+        return db.add_enrolment_photo(person_id, relative)
     except Exception:
-        remove_enrolment_photo(filename)
+        remove_enrolment_photo(relative)
         raise
 
 
@@ -354,24 +660,33 @@ def upload_enrolment_photos(person_id: int):
         flash("That person could not be found.", "error")
         return redirect(url_for("people"))
 
+    destination = (
+        url_for("camera", person=person_id)
+        if request.form.get("next") == "camera"
+        else url_for("people", person=person_id)
+    )
+
+    segment = person_folder_segment(person)
+    directory = person_subdir(person, "photos")
     saved: list[tuple[int, str]] = []
     try:
         for upload in request.files.getlist("photos"):
-            filename = save_photo(upload, ENROLMENT_DIR)
+            filename = save_photo(upload, directory)
             if filename:
-                photo_id = db.add_enrolment_photo(person_id, filename)
-                saved.append((photo_id, filename))
+                relative = f"{segment}/photos/{filename}"
+                photo_id = db.add_enrolment_photo(person_id, relative)
+                saved.append((photo_id, relative))
     except ValueError as error:
-        for _, filename in saved:
-            remove_enrolment_photo(filename)
+        for _, relative in saved:
+            remove_enrolment_photo(relative)
         flash(str(error), "error")
     else:
         if saved:
             _promote_first_photo(person, saved[0][1])
-            flash(f"{len(saved)} enrolment photo(s) added.", "success")
+            flash(f"{len(saved)} photo(s) uploaded to data/{segment}/photos/.", "success")
         else:
             flash("Choose at least one image to upload.", "error")
-    return redirect(url_for("people", person=person_id))
+    return redirect(destination)
 
 
 @app.route("/people/<int:person_id>/photos/capture", methods=["POST"])
@@ -393,16 +708,29 @@ def capture_enrolment_photo(person_id: int):
         ok=True,
         id=photo_id,
         url=url_for("enrolment_photo", photo_id=photo_id),
-        count=len(db.list_enrolment_photos(person_id)),
+        path=f"data/{filename}",
+        count=len(existing_enrolment_photos(person_id)),
     )
 
 
 @app.route("/enrolment/<int:photo_id>")
 def enrolment_photo(photo_id: int):
     row = db.get_enrolment_photo(photo_id)
-    if row is None or not (ENROLMENT_DIR / row["filename"]).is_file():
+    if row is None:
         abort(404)
-    return send_from_directory(ENROLMENT_DIR, row["filename"], max_age=86400)
+    person = db.get_person(row["person_id"])
+    target = _resolve_data_path(row["filename"], person, "photos")
+    if target is None:
+        abort(404)
+    return send_from_directory(target.parent, target.name, max_age=86400)
+
+
+def _photo_action_redirect(person_id: int):
+    """Return to the Camera tab when the action was taken there."""
+    referrer = request.referrer or ""
+    if "/camera" in referrer:
+        return redirect(url_for("camera", person=person_id))
+    return redirect(url_for("people", person=person_id))
 
 
 @app.route("/people/<int:person_id>/photos/<int:photo_id>/delete", methods=["POST"])
@@ -418,7 +746,7 @@ def delete_enrolment_photo_route(person_id: int, photo_id: int):
     remove_enrolment_photo(row["filename"])
     db.delete_enrolment_photo(photo_id)
     flash("Enrolment photo removed.", "success")
-    return redirect(url_for("people", person=person_id))
+    return _photo_action_redirect(person_id)
 
 
 @app.route("/people/<int:person_id>/photos/<int:photo_id>/primary", methods=["POST"])
@@ -433,7 +761,7 @@ def set_primary_photo(person_id: int, photo_id: int):
         if old and old != row["filename"]:
             remove_photo(old)
         flash("Profile photo updated.", "success")
-    return redirect(url_for("people", person=person_id))
+    return _photo_action_redirect(person_id)
 
 
 # ---------------------------------------------------------------------------
@@ -446,13 +774,16 @@ def _person_voice_filename(person) -> str | None:
 
 
 def _replace_voice(person, upload) -> str:
-    filename = save_audio(upload)
+    segment = person_folder_segment(person)
+    directory = person_subdir(person, "voices")
+    filename = save_audio(upload, directory)
     if not filename:
         raise ValueError("No audio was received.")
+    relative = f"{segment}/voices/{filename}"
     old = _person_voice_filename(person)
-    db.set_person_voice(person["id"], filename, True)
+    db.set_person_voice(person["id"], relative, True)
     remove_voice(old)
-    return filename
+    return relative
 
 
 @app.route("/people/<int:person_id>/voice", methods=["POST"])
@@ -500,7 +831,8 @@ def voice(person_id: int):
     if person is None:
         abort(404)
     filename = _person_voice_filename(person)
-    if not filename or not (VOICE_DIR / filename).is_file():
+    target = _resolve_data_path(filename, person, "voices") if filename else None
+    if target is None:
         abort(404)
     extension = filename.rsplit(".", 1)[-1].lower()
     mimetype = {
@@ -513,7 +845,7 @@ def voice(person_id: int):
         "mp4": "audio/mp4",
         "aac": "audio/aac",
     }.get(extension) or mimetypes.guess_type(filename)[0] or "application/octet-stream"
-    return send_from_directory(VOICE_DIR, filename, mimetype=mimetype, max_age=86400, conditional=True)
+    return send_from_directory(target.parent, target.name, mimetype=mimetype, max_age=86400, conditional=True)
 
 
 @app.route("/reminders", methods=["GET", "POST"])
@@ -553,6 +885,7 @@ def delete_all():
         for enrolment in db.list_enrolment_photos(person["id"]):
             remove_enrolment_photo(enrolment["filename"])
         remove_voice(person["voice_path"] if "voice_path" in person.keys() else None)
+        remove_person_folder(person)
     photos = db.delete_all_people()
     for filename in photos:
         remove_photo(filename)
@@ -653,6 +986,7 @@ def video_feed():
 
 def main() -> None:
     db.init_db()
+    _migrate_legacy_layout()
     host = os.environ.get("DASHBOARD_HOST", "127.0.0.1")
     port = int(os.environ.get("DASHBOARD_PORT", "5000"))
     debug = os.environ.get("DASHBOARD_DEBUG", "0") == "1"

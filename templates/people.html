@@ -199,7 +199,7 @@
               <div class="form-field">
                 <label for="voice_path">Voice clip path <span class="hint">(optional)</span></label>
                 <input type="text" id="voice_path" name="voice_path" maxlength="255"
-                       value="{{ selected['voice_path'] or '' }}" placeholder="data/voices/sarah-greeting.wav">
+                       value="{{ selected['voice_path'] or '' }}" placeholder="data/{{ selected['preferred_name'] }}/voices/greeting.webm">
               </div>
             </div>
           </details>
@@ -208,7 +208,9 @@
             <button class="btn btn-text-danger" type="submit"
                     formaction="{{ url_for('delete_person', person_id=selected['id']) }}"
                     formmethod="post"
-                    onclick="return confirm('Delete {{ selected['preferred_name'] }}\'s Life Card and photo? This cannot be undone.');">
+                    data-confirm="Delete {{ selected['preferred_name'] }}'s Life Card, photos, and voice greeting? This cannot be undone."
+                    data-confirm-title="Delete person?"
+                    data-confirm-action="Delete person">
               Delete person
             </button>
             <button class="btn" type="submit">Save changes</button>
@@ -222,8 +224,9 @@
           <span class="editor-hint"><span data-photo-count>{{ enrolment_photos | length }}</span> saved</span>
         </div>
         <p class="card-sub">
-          Capture 5–10 photos in different lighting and angles. They stay on this device and can be
-          used later to train the face model.
+          Capture 5–10 photos in different lighting and angles. They stay on this device in
+          <code>data/{{ selected['preferred_name'] }}/photos/</code> and can be used later to
+          train the face model.
         </p>
 
         <div class="thumb-grid" data-enrolment-gallery>
@@ -235,7 +238,9 @@
                   <button class="thumb-btn" type="submit" title="Use as profile photo" aria-label="Use as profile photo">★</button>
                 </form>
                 <form method="post" action="{{ url_for('delete_enrolment_photo_route', person_id=selected['id'], photo_id=ph['id']) }}"
-                      onsubmit="return confirm('Remove this enrolment photo?');">
+                      data-confirm="Remove this photo? The file will be deleted from this computer."
+                      data-confirm-title="Remove photo?"
+                      data-confirm-action="Remove photo">
                   <button class="thumb-btn danger" type="submit" title="Delete photo" aria-label="Delete photo">×</button>
                 </form>
               </div>
@@ -273,7 +278,9 @@
           <button class="btn btn-secondary btn-sm" type="button" data-stop-audio disabled>■ Stop</button>
           {% if selected['voice_path'] %}
             <form method="post" action="{{ url_for('delete_voice', person_id=selected['id']) }}"
-                  onsubmit="return confirm('Remove the voice greeting?');">
+                  data-confirm="Remove the recorded voice greeting? The audio file will be deleted."
+                  data-confirm-title="Remove voice greeting?"
+                  data-confirm-action="Remove greeting">
               <button class="btn btn-text-danger btn-sm" type="submit">Remove</button>
             </form>
           {% endif %}

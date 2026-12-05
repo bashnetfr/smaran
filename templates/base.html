@@ -81,6 +81,18 @@
       </main>
     </div>
   </div>
+
+  <dialog class="confirm-dialog" data-confirm-dialog aria-labelledby="confirm-dialog-title">
+    <div class="confirm-box">
+      <h2 id="confirm-dialog-title" data-confirm-title>Are you sure?</h2>
+      <p data-confirm-message>This action cannot be undone.</p>
+      <div class="confirm-actions">
+        <button class="btn btn-secondary" type="button" data-confirm-cancel>Cancel</button>
+        <button class="btn btn-danger" type="button" data-confirm-accept>Remove</button>
+      </div>
+    </div>
+  </dialog>
+
   <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>
 </body>
 </html>

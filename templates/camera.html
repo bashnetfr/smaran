@@ -53,7 +53,7 @@
         </div>
         <p class="card-sub">
           Photos of {{ selected['preferred_name'] }}. Each capture creates a record in the local
-          database and a file under <code>data/enrolment/</code>.
+          database and a file under <code>data/{{ selected['preferred_name'] }}/photos/</code>.
         </p>
 
         <div class="thumb-grid" data-enrolment-gallery>
@@ -65,7 +65,9 @@
                   <button class="thumb-btn" type="submit" title="Use as profile photo" aria-label="Use as profile photo">★</button>
                 </form>
                 <form method="post" action="{{ url_for('delete_enrolment_photo_route', person_id=selected['id'], photo_id=ph['id']) }}"
-                      onsubmit="return confirm('Remove this photo?');">
+                      data-confirm="Remove this photo? The file will be deleted from this computer."
+                      data-confirm-title="Remove photo?"
+                      data-confirm-action="Remove photo">
                   <button class="thumb-btn danger" type="submit" title="Delete photo" aria-label="Delete photo">×</button>
                 </form>
               </div>
@@ -73,9 +75,19 @@
           {% endfor %}
         </div>
         <p class="thumb-empty" data-gallery-empty {% if enrolment_photos %}style="display:none"{% endif %}>
-          No photos yet. Press “Capture photo” to save the first one.
+          No photos yet. Press “Capture photo” or upload one below.
         </p>
 
+        <form class="upload-row" method="post" enctype="multipart/form-data"
+              action="{{ url_for('upload_enrolment_photos', person_id=selected['id']) }}">
+          <input type="hidden" name="next" value="camera">
+          <input type="file" name="photos" accept="image/png,image/jpeg,image/webp" multiple>
+          <button class="btn btn-secondary btn-sm" type="submit">Upload photos</button>
+        </form>
+        <p class="hint">
+          Uploads are stored in <code>data/{{ selected['preferred_name'] }}/photos/</code> and
+          recorded in the local database. PNG, JPG, or WEBP.
+        </p>
         <p class="hint" data-capture-status aria-live="polite"></p>
       </section>
 

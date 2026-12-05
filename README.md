@@ -13,13 +13,15 @@ locally so a face model can be trained later.
 
 - **People / Life Cards** — add, edit, pause, and delete people.
 - **Camera tab** — a dedicated live camera page using the browser webcam via
-  `getUserMedia` (with permission prompt). Captures are written to the local
-  database and stored under `data/enrolment/`.
+  `getUserMedia` (with permission prompt). Captures are mirrored, written to the
+  local database, and stored under `data/<person name>/photos/`.
 - **Enrolment photos** — capture frames from the camera tab or upload multiple
-  photos, stored in `data/enrolment/` for future model training; pick any photo
-  as the profile picture.
+  photos, stored in `data/<person name>/photos/` for future model training; pick
+  any photo as the profile picture. Deletions ask via an in-page dialog.
+- **Profile pictures** — uploads from the Life Card editor are stored under
+  `data/<person name>/pfp/`.
 - **Voice greetings** — record a short message with the microphone or upload audio,
-  stored in `data/voices/`.
+  stored in `data/<person name>/voices/`.
 - **Cue levels** — level 1 (name only), level 2 (name + relationship),
   level 3 (name + relationship + memory cue), with a live preview.
 - **Reminders** — default cue level, text size, speech rate, volume, cooldown,
@@ -93,7 +95,9 @@ contain personal data.
 
 ## Privacy
 
-- All photos, voice clips, and Life Cards are stored locally in `data/`.
-- Deleting a person removes their profile photo, enrolment photos, and voice
-  greeting. **Delete all people** on the Privacy page removes everything.
+- All photos, voice clips, and Life Cards are stored locally in `data/`, grouped
+  per person as `data/<preferred name>/photos/`, `.../pfp/`, and `.../voices/`
+  (renaming a person renames their folder).
+- Deleting a person removes their whole `data/<preferred name>/` folder.
+  **Delete all people** on the Privacy page removes everything.
 - Nothing is sent to a server or third party.

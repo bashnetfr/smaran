@@ -78,7 +78,7 @@
   <p class="card-sub">Current setting: <strong>{{ s['data_retention_days'] }} days</strong>. Change it on the <a href="{{ url_for('reminders') }}">Reminders</a> page.</p>
   <ul style="margin: 0; padding-left: 20px; color: var(--muted); font-size: 14px;">
     <li>Records live in the local SQLite database <code>data/memory_cues.db</code>.</li>
-    <li>Profile photos, enrolment photos, and voice greetings are deleted with the person.</li>
+    <li>Each person's files live in <code>data/&lt;name&gt;/</code> (<code>photos/</code>, <code>pfp/</code>, <code>voices/</code>) and are deleted with the person.</li>
     <li>Unknown visitors are never enrolled, identified, or stored.</li>
     <li>Continuous video recording is not part of this prototype.</li>
   </ul>
@@ -88,7 +88,9 @@
   <h2>Delete all people</h2>
   <p class="card-sub">Removes every Life Card and profile photo from this device. This cannot be undone.</p>
   <form method="post" action="{{ url_for('delete_all') }}"
-        onsubmit="return confirm('Delete ALL enrolled people, Life Cards, and profile photos? This cannot be undone.');">
+        data-confirm="Delete ALL enrolled people, Life Cards, photos, and voice greetings? This cannot be undone."
+        data-confirm-title="Delete all people?"
+        data-confirm-action="Delete everything">
     <button class="btn btn-danger" type="submit" {{ 'disabled' if not people }}>Delete all people</button>
   </form>
 </section>

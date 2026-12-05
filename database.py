@@ -281,6 +281,15 @@ def delete_enrolment_photo(photo_id: int) -> None:
         connection.commit()
 
 
+def update_enrolment_photo_filename(photo_id: int, filename: str) -> None:
+    with get_connection() as connection:
+        connection.execute(
+            "UPDATE enrolment_photos SET filename = ? WHERE id = ?",
+            (filename, photo_id),
+        )
+        connection.commit()
+
+
 # ---------------------------------------------------------------------------
 # Settings
 # ---------------------------------------------------------------------------

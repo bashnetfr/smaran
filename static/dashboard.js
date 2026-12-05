@@ -160,9 +160,9 @@
     const deleteForm = document.createElement("form");
     deleteForm.method = "post";
     deleteForm.action = "/people/" + personId + "/photos/" + data.id + "/delete";
-    deleteForm.addEventListener("submit", function (event) {
-      if (!window.confirm("Remove this photo?")) event.preventDefault();
-    });
+    deleteForm.dataset.confirm = "Remove this photo? The file will be deleted from this computer.";
+    deleteForm.dataset.confirmTitle = "Remove photo?";
+    deleteForm.dataset.confirmAction = "Remove photo";
     const deleteButton = document.createElement("button");
     deleteButton.className = "thumb-btn danger";
     deleteButton.type = "submit";
@@ -214,7 +214,11 @@
         .then(function (data) {
           if (data.ok) {
             appendCapturedThumb(data, personId);
-            if (status) status.textContent = "Photo captured and saved to the local database (" + data.count + " total).";
+            if (status) {
+              status.textContent = data.path
+                ? "Photo captured and saved to " + data.path + " (" + data.count + " total)."
+                : "Photo captured and saved to the local database (" + data.count + " total).";
+            }
           } else if (status) {
             status.textContent = data.error || "Could not save the photo.";
           }
@@ -359,10 +363,92 @@
     stopBtn.addEventListener("click", stopRecording);
   }
 
+  // -------------------------------------------------------------------------
+  // In-page confirmation dialog (replaces browser confirm boxes)
+  // -------------------------------------------------------------------------
+  function initConfirmDialog() {
+    const dialog = document.querySelector("[data-confirm-dialog]");
+    if (!dialog) return;
+
+    const titleEl = dialog.querySelector("[data-confirm-title]");
+    const messageEl = dialog.querySelector("[data-confirm-message]");
+    const acceptBtn = dialog.querySelector("[data-confirm-accept]");
+    const cancelBtn = dialog.querySelector("[data-confirm-cancel]");
+    let pending = null;
+
+    function submitPending(source) {
+      if (!source) return;
+      if (source.tagName === "FORM") {
+        source.dataset.confirmBypass = "1";
+        if (typeof source.requestSubmit === "function") source.requestSubmit();
+        else source.submit();
+      } else if (source.form) {
+        if (source.form.dataset.confirm !== undefined) {
+          source.form.dataset.confirmBypass = "1";
+        }
+        if (typeof source.form.requestSubmit === "function") {
+          source.form.requestSubmit(source);
+        } else {
+          source.form.submit();
+        }
+      }
+    }
+
+    function openConfirm(source) {
+      pending = source;
+      if (titleEl) titleEl.textContent = source.dataset.confirmTitle || "Are you sure?";
+      if (messageEl) messageEl.textContent = source.dataset.confirm || "This action cannot be undone.";
+      if (acceptBtn) acceptBtn.textContent = source.dataset.confirmAction || "Remove";
+      dialog.showModal();
+    }
+
+    document.addEventListener("click", function (event) {
+      if (!(event.target instanceof Element)) return;
+      const button = event.target.closest("button[data-confirm]");
+      if (!button) return;
+      event.preventDefault();
+      openConfirm(button);
+    });
+
+    document.addEventListener("submit", function (event) {
+      const form = event.target;
+      if (!(form instanceof HTMLFormElement) || !form.dataset.confirm) return;
+      if (form.dataset.confirmBypass === "1") {
+        delete form.dataset.confirmBypass;
+        return;
+      }
+      event.preventDefault();
+      openConfirm(form);
+    });
+
+    if (cancelBtn) {
+      cancelBtn.addEventListener("click", function () {
+        pending = null;
+        dialog.close();
+      });
+    }
+    if (acceptBtn) {
+      acceptBtn.addEventListener("click", function () {
+        const source = pending;
+        pending = null;
+        dialog.close();
+        submitPending(source);
+      });
+    }
+    dialog.addEventListener("close", function () { pending = null; });
+    dialog.addEventListener("click", function (event) {
+      if (event.target === dialog) {
+        pending = null;
+        dialog.close();
+      }
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     initEditor();
     initPhotoPreviews();
     initWebcam();
     initVoiceRecorder();
+    initConfirmDialog();
   });
 })();
