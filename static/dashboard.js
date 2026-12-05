@@ -195,7 +195,11 @@
     const canvas = document.createElement("canvas");
     canvas.width = video.videoWidth || 640;
     canvas.height = video.videoHeight || 480;
-    canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+    const context = canvas.getContext("2d");
+    // Match the mirrored preview, so the saved photo looks how it did on screen.
+    context.translate(canvas.width, 0);
+    context.scale(-1, 1);
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
 
     if (status) status.textContent = "Saving photo…";
     canvas.toBlob(function (blob) {
