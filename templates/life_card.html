@@ -171,26 +171,6 @@
           </div>
         </form>
       </section>
-      <section class="camera-card" id="camera" data-life-section="camera" aria-label="Camera for {{ selected['preferred_name'] }}">
-        <div class="camera-head">
-          <span class="camera-title">Camera — photos for {{ selected['preferred_name'] }}</span>
-          <div class="camera-head-actions">
-            <button class="btn btn-secondary btn-sm" type="button"
-                    data-capture-photo data-person-id="{{ selected['id'] }}">
-              Capture photo
-            </button>
-            <button class="btn btn-secondary btn-sm" type="button" data-camera-start>Enable camera</button>
-            <span class="camera-badge" data-camera-badge>Camera off</span>
-          </div>
-        </div>
-        <div class="camera-view">
-          <video data-webcam autoplay muted playsinline></video>
-        </div>
-        <p class="camera-hint" data-camera-hint aria-live="polite">
-          Camera is off. Click “Enable camera” and allow access when your browser asks.
-        </p>
-        <p class="camera-status" data-capture-status aria-live="polite"></p>
-      </section>
       <section class="card" id="examples" data-life-section="camera" aria-label="Example photo angles">
         <h2>Example angles to capture</h2>
         <p class="card-sub">Aim for a mix like these — a few varied photos work better than many similar ones.</p>
@@ -245,6 +225,26 @@
         </div>
       </section>
 
+      <section class="camera-card" id="camera" data-life-section="camera" aria-label="Camera for {{ selected['preferred_name'] }}">
+        <div class="camera-head">
+          <span class="camera-title">Camera — photos for {{ selected['preferred_name'] }}</span>
+          <div class="camera-head-actions">
+            <button class="btn btn-secondary btn-sm" type="button"
+                    data-capture-photo data-person-id="{{ selected['id'] }}">
+              Capture photo
+            </button>
+            <button class="btn btn-secondary btn-sm" type="button" data-camera-start>Enable camera</button>
+            <span class="camera-badge" data-camera-badge>Camera off</span>
+          </div>
+        </div>
+        <div class="camera-view">
+          <video data-webcam autoplay muted playsinline></video>
+        </div>
+        <p class="camera-hint" data-camera-hint aria-live="polite">
+          Camera is off. Click “Enable camera” and allow access when your browser asks.
+        </p>
+        <p class="camera-status" data-capture-status aria-live="polite"></p>
+      </section>
       <section class="card" id="photos" data-life-section="photos" aria-label="Enrolment photos">
         <div class="editor-head">
           <h2>Enrolment photos</h2>
