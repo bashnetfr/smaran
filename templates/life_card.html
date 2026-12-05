@@ -10,9 +10,16 @@
   <a class="btn btn-secondary" href="{{ url_for('people') }}">← Back to people</a>
 </div>
 
-<div class="content-grid">
-  <div class="left-col stack">
-      <section class="card" aria-label="Life Card editor">
+<div class="life-layout">
+  <nav class="life-tabs" aria-label="Life Card sections">
+    <a href="#life-card" data-life-tab="life-card" class="active" aria-current="true">Life Card</a>
+    <a href="#camera" data-life-tab="camera">Camera</a>
+    <a href="#photos" data-life-tab="photos">Photos</a>
+    <a href="#voice" data-life-tab="voice">Voice greeting</a>
+  </nav>
+
+  <div class="life-panels">
+      <section class="card" id="life-card" data-life-section="life-card" aria-label="Life Card editor">
         <form method="post"
               action="{{ url_for('save_person', person_id=selected['id']) }}"
               enctype="multipart/form-data"
@@ -164,8 +171,7 @@
           </div>
         </form>
       </section>
-
-      <section class="camera-card" aria-label="Camera for {{ selected['preferred_name'] }}">
+      <section class="camera-card" id="camera" data-life-section="camera" aria-label="Camera for {{ selected['preferred_name'] }}">
         <div class="camera-head">
           <span class="camera-title">Camera — photos for {{ selected['preferred_name'] }}</span>
           <div class="camera-head-actions">
@@ -185,8 +191,7 @@
         </p>
         <p class="camera-status" data-capture-status aria-live="polite"></p>
       </section>
-
-      <section class="card" aria-label="Example photo angles">
+      <section class="card" id="examples" data-life-section="camera" aria-label="Example photo angles">
         <h2>Example angles to capture</h2>
         <p class="card-sub">Aim for a mix like these — a few varied photos work better than many similar ones.</p>
         <div class="example-grid">
@@ -240,9 +245,7 @@
         </div>
       </section>
 
-  </div>
-  <div class="right-col stack">
-      <section class="card" aria-label="Enrolment photos">
+      <section class="card" id="photos" data-life-section="photos" aria-label="Enrolment photos">
         <div class="editor-head">
           <h2>Enrolment photos</h2>
           <span class="editor-hint"><span data-photo-count>{{ enrolment_photos | length }}</span> saved</span>
@@ -281,8 +284,7 @@
           <button class="btn btn-secondary btn-sm" type="submit">Upload photos</button>
         </form>
       </section>
-
-      <section class="card" aria-label="Family voice greeting">
+      <section class="card" id="voice" data-life-section="voice" aria-label="Family voice greeting">
         <div class="editor-head">
           <h2>Family voice greeting</h2>
           {% if selected['voice_path'] %}<span class="badge badge-active">Saved</span>{% endif %}
@@ -321,7 +323,6 @@
           </div>
         </details>
       </section>
-
   </div>
 </div>
 {% endblock %}

@@ -534,8 +534,54 @@
     });
   }
 
+  // -------------------------------------------------------------------------
+  // Life Card vertical section tabs (one panel visible at a time)
+  // -------------------------------------------------------------------------
+  function initLifeCardTabs() {
+    const tabs = Array.prototype.slice.call(document.querySelectorAll("[data-life-tab]"));
+    const sections = Array.prototype.slice.call(
+      document.querySelectorAll("[data-life-section]")
+    );
+    if (!tabs.length || !sections.length) return;
+
+    function activate(id, updateHash) {
+      const known = sections.some(function (section) {
+        return section.dataset.lifeSection === id;
+      });
+      const active = known ? id : "life-card";
+      tabs.forEach(function (tab) {
+        const on = tab.dataset.lifeTab === active;
+        tab.classList.toggle("active", on);
+        if (on) tab.setAttribute("aria-current", "true");
+        else tab.removeAttribute("aria-current");
+      });
+      sections.forEach(function (section) {
+        section.hidden = section.dataset.lifeSection !== active;
+      });
+      if (updateHash) {
+        try {
+          window.history.replaceState(null, "", "#" + active);
+        } catch (error) {
+          // Hash is cosmetic; ignore failures.
+        }
+      }
+    }
+
+    activate((window.location.hash || "").replace("#", ""), false);
+    tabs.forEach(function (tab) {
+      tab.addEventListener("click", function (event) {
+        event.preventDefault();
+        activate(tab.dataset.lifeTab, true);
+      });
+    });
+    window.addEventListener("hashchange", function () {
+      activate((window.location.hash || "").replace("#", ""), false);
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     initScrollRestoration();
+    initLifeCardTabs();
     initPeopleSearch();
     initEditor();
     initPhotoPreviews();

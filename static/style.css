@@ -227,6 +227,45 @@ img { max-width: 100%; }
 .left-col { min-width: 0; }
 .right-col { min-width: 0; }
 
+/* Life Card page: vertical section tabs + one visible panel at a time */
+.life-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.life-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  position: sticky;
+  top: 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px;
+  box-shadow: var(--shadow);
+}
+.life-tabs a {
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 14.5px;
+}
+.life-tabs a:hover { background: #eef5f3; color: var(--text); text-decoration: none; }
+.life-tabs a.active { background: var(--primary-soft); color: var(--primary-dark); }
+.life-panels { min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.life-panels [hidden] { display: none !important; }
+@media (max-width: 860px) {
+  .life-layout { grid-template-columns: minmax(0, 1fr); }
+  .life-tabs { position: static; flex-direction: row; overflow-x: auto; }
+  .life-tabs a { white-space: nowrap; }
+}
+
 /* --------------------------------------------------------------------------
    Live camera card
    -------------------------------------------------------------------------- */

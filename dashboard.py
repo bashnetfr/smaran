@@ -639,7 +639,7 @@ def save_person(person_id: int):
         remove_photo(old_photo)
         rename_person_folder(person, payload["preferred_name"])
         flash(f"{payload['preferred_name']}'s Life Card was saved.", "success")
-    return redirect(url_for("life_card", person_id=person_id))
+    return redirect(url_for("life_card", person_id=person_id, _anchor="life-card"))
 
 
 @app.route("/people/<int:person_id>")
@@ -726,7 +726,7 @@ def upload_enrolment_photos(person_id: int):
         flash("That person could not be found.", "error")
         return redirect(url_for("people"))
 
-    destination = url_for("life_card", person_id=person_id)
+    destination = url_for("life_card", person_id=person_id, _anchor="photos")
 
     segment = person_folder_segment(person)
     directory = person_subdir(person, "photos")
@@ -790,8 +790,8 @@ def enrolment_photo(photo_id: int):
 
 
 def _photo_action_redirect(person_id: int):
-    """Return to the person's Life Card page."""
-    return redirect(url_for("life_card", person_id=person_id))
+    """Return to the Photos section of the person's Life Card page."""
+    return redirect(url_for("life_card", person_id=person_id, _anchor="photos"))
 
 
 @app.route("/people/<int:person_id>/photos/<int:photo_id>/delete", methods=["POST"])
@@ -799,7 +799,7 @@ def delete_enrolment_photo_route(person_id: int, photo_id: int):
     row = db.get_enrolment_photo(photo_id)
     if row is None or row["person_id"] != person_id:
         flash("That photo could not be found.", "error")
-        return redirect(url_for("life_card", person_id=person_id))
+        return redirect(url_for("life_card", person_id=person_id, _anchor="photos"))
 
     person = db.get_person(person_id)
     if person is not None and person_photo_filename(person) == row["filename"]:
@@ -869,7 +869,7 @@ def upload_voice(person_id: int):
         flash(str(error), "error")
     else:
         flash("Voice greeting saved.", "success")
-    return redirect(url_for("life_card", person_id=person_id))
+    return redirect(url_for("life_card", person_id=person_id, _anchor="voice"))
 
 
 @app.route("/people/<int:person_id>/voice/delete", methods=["POST"])
@@ -881,7 +881,7 @@ def delete_voice(person_id: int):
     remove_voice(_person_voice_filename(person))
     db.set_person_voice(person_id, None, False)
     flash("Voice greeting removed.", "success")
-    return redirect(url_for("life_card", person_id=person_id))
+    return redirect(url_for("life_card", person_id=person_id, _anchor="voice"))
 
 
 @app.route("/voice/<int:person_id>")
