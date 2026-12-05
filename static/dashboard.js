@@ -444,7 +444,64 @@
     });
   }
 
+  // -------------------------------------------------------------------------
+  // Scroll restoration: after a save/delete/upload redirect, land back where
+  // you were on the page instead of jumping to the top.
+  // -------------------------------------------------------------------------
+  function initScrollRestoration() {
+    const key = "dashboard-scroll:" + window.location.pathname;
+    let target = null;
+
+    function savePosition() {
+      try {
+        window.sessionStorage.setItem(key, String(window.scrollY));
+      } catch (error) {
+        // Storage can be unavailable; scrolling still works without it.
+      }
+    }
+
+    try {
+      const saved = window.sessionStorage.getItem(key);
+      if (saved !== null) {
+        target = parseInt(saved, 10) || 0;
+        window.sessionStorage.removeItem(key);
+      }
+    } catch (error) {
+      target = null;
+    }
+
+    if (target !== null && target > 0) {
+      if ("scrollRestoration" in window.history) {
+        window.history.scrollRestoration = "manual";
+      }
+      const restore = function () {
+        window.scrollTo(0, target);
+      };
+      restore();
+      // Images above the fold may still be loading; restore again once done.
+      window.addEventListener("load", restore);
+    }
+
+    let scheduled = false;
+    window.addEventListener(
+      "scroll",
+      function () {
+        if (scheduled) return;
+        scheduled = true;
+        window.requestAnimationFrame(function () {
+          scheduled = false;
+          savePosition();
+        });
+      },
+      { passive: true }
+    );
+    window.addEventListener("pagehide", savePosition);
+    document.addEventListener("submit", savePosition, true);
+    document.addEventListener("click", savePosition, true);
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
+    initScrollRestoration();
     initEditor();
     initPhotoPreviews();
     initWebcam();

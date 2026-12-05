@@ -53,7 +53,7 @@
         </div>
         <p class="card-sub">
           Photos of {{ selected['preferred_name'] }}. Each capture creates a record in the local
-          database and a file in <code>data/{{ selected['preferred_name'] }}/</code>.
+          database and a file in <code>data/{{ selected['preferred_name'] }}/photos/</code>.
         </p>
 
         <div class="thumb-grid" data-enrolment-gallery>
@@ -85,7 +85,7 @@
           <button class="btn btn-secondary btn-sm" type="submit">Upload photos</button>
         </form>
         <p class="hint">
-          Uploads are stored in <code>data/{{ selected['preferred_name'] }}/</code> and
+          Uploads are stored in <code>data/{{ selected['preferred_name'] }}/photos/</code> and
           recorded in the local database. PNG, JPG, or WEBP.
         </p>
         <p class="hint" data-capture-status aria-live="polite"></p>

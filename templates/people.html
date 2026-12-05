@@ -199,7 +199,7 @@
               <div class="form-field">
                 <label for="voice_path">Voice clip path <span class="hint">(optional)</span></label>
                 <input type="text" id="voice_path" name="voice_path" maxlength="255"
-                       value="{{ selected['voice_path'] or '' }}" placeholder="data/{{ selected['preferred_name'] }}/greeting.webm">
+                       value="{{ selected['voice_path'] or '' }}" placeholder="data/{{ selected['preferred_name'] }}/voices/greeting.mp3">
               </div>
             </div>
           </details>
@@ -225,7 +225,7 @@
         </div>
         <p class="card-sub">
           Capture 5–10 photos in different lighting and angles. They stay on this device in
-          <code>data/{{ selected['preferred_name'] }}/</code> and can be used later to
+          <code>data/{{ selected['preferred_name'] }}/photos/</code> and can be used later to
           train the face model.
         </p>
 
