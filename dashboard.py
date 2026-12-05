@@ -572,8 +572,8 @@ def people():
     selected = None
     if selected_id is not None:
         selected = next((row for row in rows if row["id"] == selected_id), None)
-    if selected is None and rows:
-        selected = rows[0]
+    # No default selection: the Life Card (and camera) only open when a
+    # person's card is clicked (?person=<id>), never automatically.
     if selected is not None:
         ensure_person_folders(selected)
     enrolment_photos = existing_enrolment_photos(selected["id"]) if selected else []
@@ -603,7 +603,8 @@ def add_person():
             if created is not None:
                 ensure_person_folders(created)
             flash(f"{payload['preferred_name']} was added.", "success")
-            return redirect(url_for("people", person=person_id))
+            # Land on the people list only; the profile opens on card click.
+            return redirect(url_for("people"))
     return render_template(
         "person_new.html",
         active_page="people",
