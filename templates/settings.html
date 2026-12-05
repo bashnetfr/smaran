@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Reminders{% endblock %}
+{% block content %}
+{% set s = settings %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Reminders</p>
+    <h1>How reminders behave</h1>
+    <p>These defaults apply to everyone. A person's Life Card can override their cooldown.</p>
+  </div>
+</div>
+
+<form method="post" action="{{ url_for('reminders') }}" class="form-card">
+  <section class="card">
+    <h2>Output &amp; accessibility</h2>
+    <p class="card-sub">Make the cue comfortable to see and hear.</p>
+
+    <div class="settings-grid">
+      <div class="form-field">
+        <label for="default_cue_level">Default cue level</label>
+        <select id="default_cue_level" name="default_cue_level">
+          {% for level, label in cue_levels.items() %}
+            <option value="{{ level }}" {{ 'selected' if s['default_cue_level'] == level }}>{{ label }} — {{ cue_descriptions[level] }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-field">
+        <label for="language">Language</label>
+        <select id="language" name="language">
+          {% for language in languages %}
+            <option value="{{ language }}" {{ 'selected' if s['language'] == language }}>{{ language }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-field">
+        <label for="text_size">On-screen text size</label>
+        <select id="text_size" name="text_size">
+          {% for size in ['normal', 'large', 'extra-large'] %}
+            <option value="{{ size }}" {{ 'selected' if s['text_size'] == size }}>{{ size | replace('-', ' ') | capitalize }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-field">
+        <label for="speech_rate">Speech rate <span class="hint">(words per minute)</span></label>
+        <input type="number" id="speech_rate" name="speech_rate" min="60" max="320" value="{{ s['speech_rate'] }}">
+      </div>
+
+      <div class="form-field">
+        <label for="volume">Volume <span class="hint">(0–100)</span></label>
+        <input type="number" id="volume" name="volume" min="0" max="100" value="{{ s['volume'] }}">
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <label class="check" for="quiet_mode">
+      <input type="checkbox" id="quiet_mode" name="quiet_mode" {{ 'checked' if s['quiet_mode'] }}>
+      <span class="check-text">
+        <strong>Quiet mode</strong>
+        <span>Show reminders silently on screen with no spoken audio. Useful in public or when the wearer prefers quiet.</span>
+      </span>
+    </label>
+  </section>
+
+  <section class="card">
+    <h2>Timing</h2>
+    <p class="card-sub">Avoid repeating the same reminder too often.</p>
+    <div class="settings-grid">
+      <div class="form-field">
+        <label for="cooldown_seconds">Default cooldown <span class="hint">(seconds)</span></label>
+        <input type="number" id="cooldown_seconds" name="cooldown_seconds" min="5" max="3600" value="{{ s['cooldown_seconds'] }}">
+        <span class="hint">How long to wait before reminding the wearer about the same person again.</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Data retention</h2>
+    <p class="card-sub">Local-only prototype data. Set how long non-essential records should be kept.</p>
+    <div class="settings-grid">
+      <div class="form-field">
+        <label for="data_retention_days">Retention period <span class="hint">(days)</span></label>
+        <input type="number" id="data_retention_days" name="data_retention_days" min="1" max="3650" value="{{ s['data_retention_days'] }}">
+        <span class="hint">A policy setting for this prototype; automated purging is not part of the dashboard yet.</span>
+      </div>
+    </div>
+  </section>
+
+  <div class="btn-row" style="margin-top: 20px;">
+    <button class="btn" type="submit">Save settings</button>
+    <a class="btn btn-secondary" href="{{ url_for('people') }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

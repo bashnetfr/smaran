@@ -1,0 +1,650 @@
+"""Caregiver dashboard for Personal Memory Cue Glasses.
+
+A local-only Flask website for managing Life Cards, reminder settings, consent,
+and profile photos. Face recognition/embeddings are intentionally out of scope.
+
+Run with:
+    .venv/bin/python dashboard.py     (or: .venv/bin/python main.py)
+
+Then open http://127.0.0.1:5000
+"""
+
+from __future__ import annotations
+
+import html
+import mimetypes
+import os
+import time
+import uuid
+from pathlib import Path
+
+from bootstrap import ensure_venv
+
+ensure_venv(Path(__file__))
+
+from flask import (
+    Flask,
+    Response,
+    abort,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    send_from_directory,
+    url_for,
+)
+from werkzeug.utils import secure_filename
+
+import database as db
+
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = BASE_DIR / "data"
+PHOTO_DIR = DATA_DIR / "photos"
+ENROLMENT_DIR = DATA_DIR / "enrolment"
+VOICE_DIR = DATA_DIR / "voices"
+for _directory in (PHOTO_DIR, ENROLMENT_DIR, VOICE_DIR):
+    _directory.mkdir(parents=True, exist_ok=True)
+
+ALLOWED_PHOTO_EXTENSIONS = {"png", "jpg", "jpeg", "webp"}
+ALLOWED_AUDIO_EXTENSIONS = {"webm", "ogg", "oga", "wav", "mp3", "m4a", "mp4", "aac"}
+CAMERA_INDEX = int(os.environ.get("CAMERA_INDEX", "0"))
+
+app = Flask(__name__)
+app.config["SECRET_KEY"] = os.environ.get("DASHBOARD_SECRET", "local-dev-only-change-me")
+app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024  # 16 MB uploads
+
+LANGUAGES = ["English", "Spanish", "French", "German", "Arabic", "Mandarin", "Hindi"]
+CUE_LEVELS = {
+    1: "Level 1",
+    2: "Level 2",
+    3: "Level 3",
+}
+CUE_DESCRIPTIONS = {
+    1: "Name only",
+    2: "Name and relationship",
+    3: "Name, relationship and memory cue",
+}
+CONSENT_STATUSES = ["pending", "granted", "declined", "withdrawn"]
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def person_photo_filename(person) -> str | None:
+    value = person["photo_path"] if "photo_path" in person.keys() else None
+    return value or None
+
+
+def avatar_svg(name: str) -> str:
+    """Fallback avatar with the person's initial, so images never break."""
+    initial = html.escape((name or "?").strip()[:1].upper() or "?")
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<rect width="128" height="128" rx="64" fill="#DDEFEC"/>
+<text x="50%" y="50%" dy=".35em" text-anchor="middle" fill="#1F6F6B"
+ font-family="Inter, Arial, sans-serif" font-size="52" font-weight="700">{initial}</text>
+</svg>"""
+
+
+def _save_upload(upload, directory: Path, allowed: set[str], error_message: str) -> str | None:
+    if upload is None or not upload.filename:
+        return None
+    filename = secure_filename(upload.filename)
+    extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if extension not in allowed:
+        raise ValueError(error_message)
+    new_name = f"{uuid.uuid4().hex}.{extension}"
+    upload.save(directory / new_name)
+    return new_name
+
+
+def save_photo(upload, directory: Path = PHOTO_DIR) -> str | None:
+    """Save a validated image upload and return the generated filename."""
+    return _save_upload(
+        upload,
+        directory,
+        ALLOWED_PHOTO_EXTENSIONS,
+        "Photo must be a PNG, JPG, JPEG, or WEBP file.",
+    )
+
+
+def save_audio(upload) -> str | None:
+    """Save a validated audio upload and return the generated filename."""
+    return _save_upload(
+        upload,
+        VOICE_DIR,
+        ALLOWED_AUDIO_EXTENSIONS,
+        "Audio must be a WEBM, OGG, WAV, MP3, M4A, or MP4 file.",
+    )
+
+
+def remove_file(directory: Path, filename: str | None) -> None:
+    if not filename:
+        return
+    target = directory / filename
+    try:
+        if target.is_file() and target.parent == directory:
+            target.unlink()
+    except OSError:
+        pass
+
+
+def remove_photo(filename: str | None) -> None:
+    remove_file(PHOTO_DIR, filename)
+
+
+def remove_enrolment_photo(filename: str | None) -> None:
+    remove_file(ENROLMENT_DIR, filename)
+
+
+def remove_voice(filename: str | None) -> None:
+    remove_file(VOICE_DIR, filename)
+
+
+@app.context_processor
+def inject_globals():
+    return {
+        "languages": LANGUAGES,
+        "cue_levels": CUE_LEVELS,
+        "cue_descriptions": CUE_DESCRIPTIONS,
+        "consent_statuses": CONSENT_STATUSES,
+    }
+
+
+def _person_form_payload(existing_photo: str | None = None) -> tuple[dict, str | None, str | None]:
+    """Build a person payload and work out photo add/remove actions."""
+    payload = {
+        "preferred_name": request.form.get("preferred_name", ""),
+        "full_name": request.form.get("full_name", ""),
+        "relationship": request.form.get("relationship", ""),
+        "memory_cue": request.form.get("memory_cue", ""),
+        "last_visit_note": request.form.get("last_visit_note", ""),
+        "cue_level": request.form.get("cue_level", 1),
+        "voice_enabled": request.form.get("voice_enabled") == "on",
+        "voice_path": request.form.get("voice_path", ""),
+        "language": request.form.get("language", "English"),
+        "cooldown_override": request.form.get("cooldown_override", ""),
+        "consent_status": request.form.get("consent_status", "pending"),
+        "consent_recorded_by": request.form.get("consent_recorded_by", ""),
+        "consent_date": request.form.get("consent_date", ""),
+        "photo_path": existing_photo,
+        "active": request.form.get("active") == "on",
+    }
+
+    new_photo = save_photo(request.files.get("photo"))
+    old_photo_to_remove = None
+    if new_photo:
+        payload["photo_path"] = new_photo
+        old_photo_to_remove = existing_photo
+    elif request.form.get("remove_photo") == "on":
+        payload["photo_path"] = None
+        old_photo_to_remove = existing_photo
+
+    return payload, new_photo, old_photo_to_remove
+
+
+# ---------------------------------------------------------------------------
+# Pages
+# ---------------------------------------------------------------------------
+
+@app.route("/")
+def index():
+    return redirect(url_for("people"))
+
+
+@app.route("/people")
+def people():
+    rows = db.list_people()
+    selected_id = request.args.get("person", type=int)
+    selected = None
+    if selected_id is not None:
+        selected = next((row for row in rows if row["id"] == selected_id), None)
+    if selected is None and rows:
+        selected = rows[0]
+    enrolment_photos = db.list_enrolment_photos(selected["id"]) if selected else []
+    return render_template(
+        "people.html",
+        active_page="people",
+        people=rows,
+        selected=selected,
+        enrolment_photos=enrolment_photos,
+        stats=db.get_stats(),
+        settings=db.get_settings(),
+    )
+
+
+@app.route("/people/new", methods=["GET", "POST"])
+def add_person():
+    if request.method == "POST":
+        new_photo = None
+        try:
+            payload, new_photo, _ = _person_form_payload()
+            person_id = db.create_person(payload)
+        except ValueError as error:
+            remove_photo(new_photo)
+            flash(str(error), "error")
+        else:
+            flash(f"{payload['preferred_name']} was added.", "success")
+            return redirect(url_for("people", person=person_id))
+    return render_template(
+        "person_new.html",
+        active_page="people",
+        settings=db.get_settings(),
+    )
+
+
+@app.route("/people/<int:person_id>/save", methods=["POST"])
+def save_person(person_id: int):
+    person = db.get_person(person_id)
+    if person is None:
+        flash("That person could not be found.", "error")
+        return redirect(url_for("people"))
+
+    try:
+        new_photo = None
+        payload, new_photo, old_photo = _person_form_payload(person_photo_filename(person))
+        db.update_person(person_id, payload)
+    except ValueError as error:
+        remove_photo(new_photo)
+        flash(str(error), "error")
+    else:
+        remove_photo(old_photo)
+        flash(f"{payload['preferred_name']}'s Life Card was saved.", "success")
+    return redirect(url_for("people", person=person_id))
+
+
+@app.route("/people/<int:person_id>")
+def person_detail(person_id: int):
+    return redirect(url_for("people", person=person_id))
+
+
+@app.route("/people/<int:person_id>/toggle", methods=["POST"])
+def toggle_person(person_id: int):
+    person = db.get_person(person_id)
+    if person is None:
+        flash("That person could not be found.", "error")
+    else:
+        db.set_person_active(person_id, not bool(person["active"]))
+        flash(
+            f"{person['preferred_name']} " + ("paused." if person["active"] else "resumed."),
+            "success",
+        )
+    return redirect(request.referrer or url_for("people", person=person_id))
+
+
+@app.route("/people/<int:person_id>/delete", methods=["POST"])
+def delete_person(person_id: int):
+    person = db.get_person(person_id)
+    if person is None:
+        flash("That person could not be found.", "error")
+        return redirect(url_for("people"))
+    for enrolment in db.list_enrolment_photos(person_id):
+        remove_enrolment_photo(enrolment["filename"])
+    remove_voice(person["voice_path"])
+    remove_photo(person_photo_filename(person))
+    db.delete_person(person_id)
+    flash(f"{person['preferred_name']} and their Life Card were deleted.", "success")
+    return redirect(url_for("people"))
+
+
+@app.route("/photo/<int:person_id>")
+def photo(person_id: int):
+    person = db.get_person(person_id)
+    if person is None:
+        abort(404)
+    filename = person_photo_filename(person)
+    if filename:
+        if (PHOTO_DIR / filename).is_file():
+            return send_from_directory(PHOTO_DIR, filename, max_age=86400)
+        if (ENROLMENT_DIR / filename).is_file():
+            return send_from_directory(ENROLMENT_DIR, filename, max_age=86400)
+    return Response(avatar_svg(person["preferred_name"]), mimetype="image/svg+xml")
+
+
+@app.route("/avatar/<name>")
+def avatar(name: str):
+    return Response(avatar_svg(name), mimetype="image/svg+xml")
+
+
+# ---------------------------------------------------------------------------
+# Enrolment photos (kept locally for future face-model training)
+# ---------------------------------------------------------------------------
+
+def _store_enrolment_photo(person_id: int, upload) -> int | None:
+    filename = save_photo(upload, ENROLMENT_DIR)
+    if not filename:
+        return None
+    try:
+        return db.add_enrolment_photo(person_id, filename)
+    except Exception:
+        remove_enrolment_photo(filename)
+        raise
+
+
+def _promote_first_photo(person, filename: str) -> None:
+    """Use the first captured photo as the profile photo if none is set."""
+    if person is not None and not person_photo_filename(person):
+        db.set_person_photo(person["id"], filename)
+
+
+@app.route("/people/<int:person_id>/photos", methods=["POST"])
+def upload_enrolment_photos(person_id: int):
+    person = db.get_person(person_id)
+    if person is None:
+        flash("That person could not be found.", "error")
+        return redirect(url_for("people"))
+
+    saved: list[tuple[int, str]] = []
+    try:
+        for upload in request.files.getlist("photos"):
+            filename = save_photo(upload, ENROLMENT_DIR)
+            if filename:
+                photo_id = db.add_enrolment_photo(person_id, filename)
+                saved.append((photo_id, filename))
+    except ValueError as error:
+        for _, filename in saved:
+            remove_enrolment_photo(filename)
+        flash(str(error), "error")
+    else:
+        if saved:
+            _promote_first_photo(person, saved[0][1])
+            flash(f"{len(saved)} enrolment photo(s) added.", "success")
+        else:
+            flash("Choose at least one image to upload.", "error")
+    return redirect(url_for("people", person=person_id))
+
+
+@app.route("/people/<int:person_id>/photos/capture", methods=["POST"])
+def capture_enrolment_photo(person_id: int):
+    person = db.get_person(person_id)
+    if person is None:
+        return jsonify(ok=False, error="Person not found."), 404
+    try:
+        photo_id = _store_enrolment_photo(person_id, request.files.get("photo"))
+    except ValueError as error:
+        return jsonify(ok=False, error=str(error)), 400
+    if photo_id is None:
+        return jsonify(ok=False, error="No image was received."), 400
+
+    photo_row = db.get_enrolment_photo(photo_id)
+    filename = photo_row["filename"]
+    _promote_first_photo(person, filename)
+    return jsonify(
+        ok=True,
+        id=photo_id,
+        url=url_for("enrolment_photo", photo_id=photo_id),
+        count=len(db.list_enrolment_photos(person_id)),
+    )
+
+
+@app.route("/enrolment/<int:photo_id>")
+def enrolment_photo(photo_id: int):
+    row = db.get_enrolment_photo(photo_id)
+    if row is None or not (ENROLMENT_DIR / row["filename"]).is_file():
+        abort(404)
+    return send_from_directory(ENROLMENT_DIR, row["filename"], max_age=86400)
+
+
+@app.route("/people/<int:person_id>/photos/<int:photo_id>/delete", methods=["POST"])
+def delete_enrolment_photo_route(person_id: int, photo_id: int):
+    row = db.get_enrolment_photo(photo_id)
+    if row is None or row["person_id"] != person_id:
+        flash("That photo could not be found.", "error")
+        return redirect(url_for("people", person=person_id))
+
+    person = db.get_person(person_id)
+    if person is not None and person_photo_filename(person) == row["filename"]:
+        db.set_person_photo(person_id, None)
+    remove_enrolment_photo(row["filename"])
+    db.delete_enrolment_photo(photo_id)
+    flash("Enrolment photo removed.", "success")
+    return redirect(url_for("people", person=person_id))
+
+
+@app.route("/people/<int:person_id>/photos/<int:photo_id>/primary", methods=["POST"])
+def set_primary_photo(person_id: int, photo_id: int):
+    row = db.get_enrolment_photo(photo_id)
+    if row is None or row["person_id"] != person_id:
+        flash("That photo could not be found.", "error")
+    else:
+        person = db.get_person(person_id)
+        old = person_photo_filename(person) if person is not None else None
+        db.set_person_photo(person_id, row["filename"])
+        if old and old != row["filename"]:
+            remove_photo(old)
+        flash("Profile photo updated.", "success")
+    return redirect(url_for("people", person=person_id))
+
+
+# ---------------------------------------------------------------------------
+# Voice greeting
+# ---------------------------------------------------------------------------
+
+def _person_voice_filename(person) -> str | None:
+    value = person["voice_path"] if "voice_path" in person.keys() else None
+    return value or None
+
+
+def _replace_voice(person, upload) -> str:
+    filename = save_audio(upload)
+    if not filename:
+        raise ValueError("No audio was received.")
+    old = _person_voice_filename(person)
+    db.set_person_voice(person["id"], filename, True)
+    remove_voice(old)
+    return filename
+
+
+@app.route("/people/<int:person_id>/voice", methods=["POST"])
+def capture_voice(person_id: int):
+    person = db.get_person(person_id)
+    if person is None:
+        return jsonify(ok=False, error="Person not found."), 404
+    try:
+        filename = _replace_voice(person, request.files.get("audio"))
+    except ValueError as error:
+        return jsonify(ok=False, error=str(error)), 400
+    return jsonify(ok=True, url=url_for("voice", person_id=person_id), filename=filename)
+
+
+@app.route("/people/<int:person_id>/voice/upload", methods=["POST"])
+def upload_voice(person_id: int):
+    person = db.get_person(person_id)
+    if person is None:
+        flash("That person could not be found.", "error")
+        return redirect(url_for("people"))
+    try:
+        _replace_voice(person, request.files.get("audio"))
+    except ValueError as error:
+        flash(str(error), "error")
+    else:
+        flash("Voice greeting saved.", "success")
+    return redirect(url_for("people", person=person_id))
+
+
+@app.route("/people/<int:person_id>/voice/delete", methods=["POST"])
+def delete_voice(person_id: int):
+    person = db.get_person(person_id)
+    if person is None:
+        flash("That person could not be found.", "error")
+        return redirect(url_for("people"))
+    remove_voice(_person_voice_filename(person))
+    db.set_person_voice(person_id, None, False)
+    flash("Voice greeting removed.", "success")
+    return redirect(url_for("people", person=person_id))
+
+
+@app.route("/voice/<int:person_id>")
+def voice(person_id: int):
+    person = db.get_person(person_id)
+    if person is None:
+        abort(404)
+    filename = _person_voice_filename(person)
+    if not filename or not (VOICE_DIR / filename).is_file():
+        abort(404)
+    extension = filename.rsplit(".", 1)[-1].lower()
+    mimetype = {
+        "webm": "audio/webm",
+        "ogg": "audio/ogg",
+        "oga": "audio/ogg",
+        "wav": "audio/wav",
+        "mp3": "audio/mpeg",
+        "m4a": "audio/mp4",
+        "mp4": "audio/mp4",
+        "aac": "audio/aac",
+    }.get(extension) or mimetypes.guess_type(filename)[0] or "application/octet-stream"
+    return send_from_directory(VOICE_DIR, filename, mimetype=mimetype, max_age=86400, conditional=True)
+
+
+@app.route("/reminders", methods=["GET", "POST"])
+def reminders():
+    if request.method == "POST":
+        db.update_settings(request.form.to_dict())
+        flash("Reminder settings saved.", "success")
+        return redirect(url_for("reminders"))
+    return render_template(
+        "settings.html",
+        active_page="reminders",
+        settings=db.get_settings(),
+    )
+
+
+@app.route("/settings")
+def settings_redirect():
+    return redirect(url_for("reminders"))
+
+
+@app.route("/privacy")
+def privacy():
+    rows = db.list_people()
+    return render_template(
+        "privacy.html",
+        active_page="privacy",
+        people=rows,
+        stats=db.get_stats(),
+        settings=db.get_settings(),
+    )
+
+
+@app.route("/privacy/delete-all", methods=["POST"])
+def delete_all():
+    people = db.list_people()
+    for person in people:
+        for enrolment in db.list_enrolment_photos(person["id"]):
+            remove_enrolment_photo(enrolment["filename"])
+        remove_voice(person["voice_path"] if "voice_path" in person.keys() else None)
+    photos = db.delete_all_people()
+    for filename in photos:
+        remove_photo(filename)
+    flash("All enrolled people, photos, and voice greetings were deleted.", "success")
+    return redirect(url_for("privacy"))
+
+
+# ---------------------------------------------------------------------------
+# Camera
+# ---------------------------------------------------------------------------
+
+_camera_cache = {"checked_at": 0.0, "available": False}
+
+
+def camera_available(max_age: float = 10.0) -> bool:
+    now = time.monotonic()
+    if now - _camera_cache["checked_at"] < max_age:
+        return bool(_camera_cache["available"])
+    available = False
+    try:
+        import cv2
+
+        capture = cv2.VideoCapture(CAMERA_INDEX)
+        available = bool(capture.isOpened())
+        capture.release()
+    except Exception:
+        available = False
+    _camera_cache["checked_at"] = now
+    _camera_cache["available"] = available
+    return available
+
+
+@app.route("/camera/status")
+def camera_status():
+    return {"available": camera_available(), "index": CAMERA_INDEX}
+
+
+def _placeholder_frame(message: str = "Camera unavailable") -> bytes:
+    import cv2
+    import numpy as np
+
+    frame = np.zeros((360, 640, 3), dtype=np.uint8)
+    frame[:] = (47, 48, 23)  # dark teal (BGR)
+    cv2.putText(frame, message, (40, 170), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (197, 209, 79), 2, cv2.LINE_AA)
+    cv2.putText(
+        frame,
+        "Connect a webcam to see the live view",
+        (40, 210),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.55,
+        (190, 200, 200),
+        1,
+        cv2.LINE_AA,
+    )
+    ok, buffer = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 80])
+    return buffer.tobytes() if ok else b""
+
+
+def _jpeg_frames():
+    import cv2
+
+    capture = cv2.VideoCapture(CAMERA_INDEX)
+    if not capture.isOpened():
+        placeholder = _placeholder_frame()
+        while True:
+            yield (
+                b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + placeholder + b"\r\n"
+            )
+            time.sleep(1.0)
+        return
+
+    try:
+        while True:
+            ok, frame = capture.read()
+            if not ok:
+                time.sleep(0.2)
+                continue
+            ok, buffer = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 80])
+            if ok:
+                yield (
+                    b"--frame\r\nContent-Type: image/jpeg\r\n\r\n"
+                    + buffer.tobytes()
+                    + b"\r\n"
+                )
+            time.sleep(1 / 24)
+    finally:
+        capture.release()
+
+
+@app.route("/video_feed")
+def video_feed():
+    return Response(
+        _jpeg_frames(),
+        mimetype="multipart/x-mixed-replace; boundary=frame",
+        headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+    )
+
+
+def main() -> None:
+    db.init_db()
+    host = os.environ.get("DASHBOARD_HOST", "127.0.0.1")
+    port = int(os.environ.get("DASHBOARD_PORT", "5000"))
+    debug = os.environ.get("DASHBOARD_DEBUG", "0") == "1"
+
+    print()
+    print("  Memory Cue Glasses · Caregiver Dashboard")
+    print(f"  Running at: http://{host}:{port}")
+    print("  Press CTRL+C to stop.")
+    print()
+    app.run(host=host, port=port, debug=debug, threaded=True, use_reloader=debug)
+
+
+if __name__ == "__main__":
+    main()

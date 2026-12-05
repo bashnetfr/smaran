@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Privacy &amp; consent{% endblock %}
+{% block content %}
+{% set s = settings %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Privacy &amp; consent</p>
+    <h1>Privacy &amp; consent</h1>
+    <p>This prototype stays silent when unsure and keeps all data on this computer.</p>
+  </div>
+</div>
+
+<div class="notice" role="note" style="margin-bottom: 20px;">
+  <div>
+    <strong>Embeddings are sensitive biometric data.</strong>
+    Storing embeddings instead of photographs does not make them anonymous. Consent must be recorded
+    before anyone is enrolled.
+  </div>
+</div>
+
+<div class="stat-row" style="margin-bottom: 20px;">
+  <div class="stat"><div class="stat-value">{{ stats.total }}</div><div class="stat-label">Enrolled people</div></div>
+  <div class="stat"><div class="stat-value">{{ stats.consent_granted }}</div><div class="stat-label">Consent granted</div></div>
+  <div class="stat"><div class="stat-value">{{ stats.consent_pending }}</div><div class="stat-label">Consent pending</div></div>
+  <div class="stat"><div class="stat-value">{{ s['data_retention_days'] }}</div><div class="stat-label">Retention (days)</div></div>
+</div>
+
+<section class="card">
+  <h2>Consent records</h2>
+  <p class="card-sub">Who agreed to be enrolled, when, and by whom consent was recorded.</p>
+  {% if people %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Person</th>
+            <th>Consent</th>
+            <th>Recorded by</th>
+            <th>Date</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for person in people %}
+            <tr>
+              <td>
+                <a href="{{ url_for('people', person=person['id']) }}">{{ person['preferred_name'] }}</a>
+              </td>
+              <td>
+                {% if person['consent_status'] == 'granted' %}
+                  <span class="badge badge-active">Granted</span>
+                {% elif person['consent_status'] == 'pending' %}
+                  <span class="badge badge-warn">Pending</span>
+                {% elif person['consent_status'] == 'withdrawn' %}
+                  <span class="badge badge-danger">Withdrawn</span>
+                {% else %}
+                  <span class="badge badge-danger">Declined</span>
+                {% endif %}
+              </td>
+              <td>{{ person['consent_recorded_by'] or '—' }}</td>
+              <td>{{ person['consent_date'] or '—' }}</td>
+              <td>{% if person['active'] %}<span class="badge badge-active">Active</span>{% else %}<span class="badge badge-paused">Paused</span>{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <p>No consent records yet. Consent details are added when you create or edit a Life Card.</p>
+      <a class="btn btn-secondary" href="{{ url_for('people') }}">Go to people</a>
+    </div>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Data retention</h2>
+  <p class="card-sub">Current setting: <strong>{{ s['data_retention_days'] }} days</strong>. Change it on the <a href="{{ url_for('reminders') }}">Reminders</a> page.</p>
+  <ul style="margin: 0; padding-left: 20px; color: var(--muted); font-size: 14px;">
+    <li>Records live in the local SQLite database <code>data/memory_cues.db</code>.</li>
+    <li>Profile photos, enrolment photos, and voice greetings are deleted with the person.</li>
+    <li>Unknown visitors are never enrolled, identified, or stored.</li>
+    <li>Continuous video recording is not part of this prototype.</li>
+  </ul>
+</section>
+
+<section class="card danger-zone">
+  <h2>Delete all people</h2>
+  <p class="card-sub">Removes every Life Card and profile photo from this device. This cannot be undone.</p>
+  <form method="post" action="{{ url_for('delete_all') }}"
+        onsubmit="return confirm('Delete ALL enrolled people, Life Cards, and profile photos? This cannot be undone.');">
+    <button class="btn btn-danger" type="submit" {{ 'disabled' if not people }}>Delete all people</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Prototype limitations</h2>
+  <p style="margin: 0; color: var(--muted);">
+    This is an assistive technology prototype, not a medical device or treatment. It has not been
+    clinically validated on people with Alzheimer's. It is designed to remain silent when recognition
+    is uncertain, but it cannot guarantee perfect identification.
+  </p>
+</section>
+{% endblock %}

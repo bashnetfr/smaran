@@ -1,0 +1,349 @@
+// Caregiver dashboard interactions: live Life Card preview, browser webcam,
+// photo capture, enrolment uploads, and voice recordings. No framework needed.
+
+(function () {
+  "use strict";
+
+  // -------------------------------------------------------------------------
+  // Life Card live preview
+  // -------------------------------------------------------------------------
+  function fieldValue(name) {
+    const input = document.querySelector('[data-field="' + name + '"]');
+    return input ? input.value.trim() : "";
+  }
+
+  function selectedLevel() {
+    const checked = document.querySelector('input[name="cue_level"]:checked');
+    return checked ? parseInt(checked.value, 10) || 1 : 1;
+  }
+
+  function setText(selector, text) {
+    const element = document.querySelector(selector);
+    if (element) element.textContent = text;
+  }
+
+  function toggle(selector, visible) {
+    const element = document.querySelector(selector);
+    if (element) element.style.display = visible ? "" : "none";
+  }
+
+  function reminderSentence(name, relationship, cue, level) {
+    let text = name || "Name";
+    if (level >= 2 && relationship) text += ", " + relationship.toLowerCase();
+    if (level >= 3 && cue) text += ". " + cue;
+    return text;
+  }
+
+  function updatePreview() {
+    const name = fieldValue("preferred_name");
+    const relationship = fieldValue("relationship");
+    const cue = fieldValue("memory_cue");
+    const level = selectedLevel();
+
+    setText("[data-preview-name]", name || "Preferred name");
+    setText("[data-preview-relationship]", relationship);
+    setText("[data-preview-cue]", cue);
+
+    toggle("[data-preview-relationship]", level >= 2 && relationship !== "");
+    toggle("[data-preview-cue]", level >= 3 && cue !== "");
+    toggle("[data-preview-empty]", !name && !relationship && !cue);
+
+    const reminder = document.querySelector("[data-camera-reminder]");
+    if (reminder) reminder.textContent = reminderSentence(name, relationship, cue, level);
+
+    const nameTag = document.querySelector("[data-camera-name]");
+    if (nameTag) {
+      nameTag.textContent = name || "Name";
+      nameTag.style.display = name ? "" : "none";
+    }
+  }
+
+  function initEditor() {
+    const fields = document.querySelectorAll("[data-field]");
+    if (!fields.length) return;
+    fields.forEach(function (field) {
+      field.addEventListener("input", updatePreview);
+      field.addEventListener("change", updatePreview);
+    });
+    document.querySelectorAll('input[name="cue_level"]').forEach(function (radio) {
+      radio.addEventListener("change", updatePreview);
+    });
+    updatePreview();
+  }
+
+  function initPhotoPreviews() {
+    document.querySelectorAll("input[type=file][data-photo-input]").forEach(function (input) {
+      input.addEventListener("change", function () {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        const form = input.closest("form");
+        const preview = form ? form.querySelector("[data-photo-preview]") : null;
+        if (preview) preview.src = URL.createObjectURL(file);
+      });
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Browser webcam (getUserMedia) + capture
+  // -------------------------------------------------------------------------
+  let cameraStream = null;
+
+  function setCameraStatus(state, message) {
+    const badge = document.querySelector("[data-camera-badge]");
+    const empty = document.querySelector("[data-camera-empty]");
+    const title = document.querySelector("[data-camera-empty-title]");
+    const text = document.querySelector("[data-camera-empty-text]");
+    const startBtn = document.querySelector("[data-camera-start]");
+
+    if (badge) {
+      badge.textContent = state === "on" ? "Camera on" : "Camera off";
+      badge.classList.toggle("off", state !== "on");
+    }
+    if (state === "on") {
+      if (empty) empty.style.display = "none";
+      if (startBtn) startBtn.style.display = "none";
+    } else {
+      if (empty) empty.style.display = "";
+      if (title) title.textContent = state === "error" ? "Camera unavailable" : "Camera is off";
+      if (text) text.textContent = message || "Click “Enable camera” and allow access when your browser asks.";
+      if (startBtn) startBtn.style.display = "";
+    }
+  }
+
+  async function startCamera() {
+    const video = document.querySelector("[data-webcam]");
+    if (!video) return;
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setCameraStatus("error", "This browser does not support camera access. Try a recent Chrome, Firefox, or Safari.");
+      return;
+    }
+
+    setCameraStatus("off", "Asking for camera permission…");
+    try {
+      cameraStream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
+        audio: false,
+      });
+      video.srcObject = cameraStream;
+      await video.play().catch(function () {});
+      setCameraStatus("on");
+      const hint = document.querySelector("[data-camera-hint]");
+      if (hint) hint.textContent = "Camera is on. Video stays in this browser and never leaves your computer.";
+    } catch (error) {
+      const reasons = {
+        NotAllowedError: "Camera permission was blocked. Click the camera icon in your browser's address bar, allow access, then press Enable camera.",
+        PermissionDeniedError: "Camera permission was blocked. Allow access in your browser settings and try again.",
+        NotFoundError: "No webcam was found. Connect a camera and try again.",
+        DevicesNotFoundError: "No webcam was found. Connect a camera and try again.",
+        NotReadableError: "The camera is already in use by another app. Close it and try again.",
+        OverconstrainedError: "This camera does not support the requested settings.",
+      };
+      setCameraStatus("error", reasons[error.name] || "Could not start the camera: " + error.message);
+    }
+  }
+
+  function stopCamera() {
+    if (cameraStream) {
+      cameraStream.getTracks().forEach(function (track) { track.stop(); });
+      cameraStream = null;
+    }
+  }
+
+  function appendCapturedThumb(data) {
+    const gallery = document.querySelector("[data-enrolment-gallery]");
+    if (!gallery) return;
+    const wrap = document.createElement("div");
+    wrap.className = "thumb";
+    const img = document.createElement("img");
+    img.src = data.url;
+    img.alt = "Enrolment photo";
+    wrap.appendChild(img);
+    gallery.appendChild(wrap);
+
+    const empty = document.querySelector("[data-gallery-empty]");
+    if (empty) empty.style.display = "none";
+    const count = document.querySelector("[data-photo-count]");
+    if (count) count.textContent = data.count;
+  }
+
+  function capturePhoto(button) {
+    const video = document.querySelector("[data-webcam]");
+    const status = document.querySelector("[data-capture-status]");
+    const personId = button.getAttribute("data-person-id");
+
+    if (!video || !cameraStream || video.readyState < 2) {
+      if (status) status.textContent = "Start the camera first, then capture a photo.";
+      return;
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 480;
+    canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    if (status) status.textContent = "Saving photo…";
+    canvas.toBlob(function (blob) {
+      if (!blob) return;
+      const formData = new FormData();
+      formData.append("photo", blob, "capture.png");
+      fetch("/people/" + personId + "/photos/capture", {
+        method: "POST",
+        body: formData,
+      })
+        .then(function (response) { return response.json(); })
+        .then(function (data) {
+          if (data.ok) {
+            appendCapturedThumb(data);
+            if (status) status.textContent = "Photo captured and saved (" + data.count + " total).";
+          } else if (status) {
+            status.textContent = data.error || "Could not save the photo.";
+          }
+        })
+        .catch(function () {
+          if (status) status.textContent = "Could not save the photo. Is the server running?";
+        });
+    }, "image/png");
+  }
+
+  function initWebcam() {
+    const video = document.querySelector("[data-webcam]");
+    if (!video) return;
+
+    const startBtn = document.querySelector("[data-camera-start]");
+    if (startBtn) {
+      startBtn.addEventListener("click", function () { startCamera(); });
+    }
+    document.querySelectorAll("[data-capture-photo]").forEach(function (button) {
+      button.addEventListener("click", function () { capturePhoto(button); });
+    });
+
+    // Ask for permission as soon as the page opens.
+    startCamera();
+    window.addEventListener("beforeunload", stopCamera);
+  }
+
+  // -------------------------------------------------------------------------
+  // Voice greeting recording (MediaRecorder)
+  // -------------------------------------------------------------------------
+  function initVoiceRecorder() {
+    const recordBtn = document.querySelector("[data-record-audio]");
+    const stopBtn = document.querySelector("[data-stop-audio]");
+    if (!recordBtn || !stopBtn) return;
+
+    const status = document.querySelector("[data-record-status]");
+    const audio = document.querySelector("[data-audio-preview]");
+    const personId = recordBtn.getAttribute("data-person-id");
+    let recorder = null;
+    let chunks = [];
+    let micStream = null;
+
+    function setStatus(message) {
+      if (status) status.textContent = message;
+    }
+
+    function setRecording(isRecording) {
+      recordBtn.disabled = isRecording;
+      stopBtn.disabled = !isRecording;
+      recordBtn.classList.toggle("recording", isRecording);
+    }
+
+    async function uploadRecording(blob) {
+      const type = blob.type || "audio/webm";
+      let extension = "webm";
+      if (type.indexOf("ogg") !== -1) extension = "ogg";
+      else if (type.indexOf("mp4") !== -1 || type.indexOf("m4a") !== -1) extension = "m4a";
+      else if (type.indexOf("wav") !== -1) extension = "wav";
+      else if (type.indexOf("mpeg") !== -1 || type.indexOf("mp3") !== -1) extension = "mp3";
+
+      const formData = new FormData();
+      formData.append("audio", blob, "greeting." + extension);
+      setStatus("Saving voice greeting…");
+      try {
+        const response = await fetch("/people/" + personId + "/voice", {
+          method: "POST",
+          body: formData,
+        });
+        const data = await response.json();
+        if (data.ok) {
+          if (audio) {
+            audio.src = data.url + "?t=" + Date.now();
+            audio.style.display = "";
+            audio.play().catch(function () {});
+          }
+          // Keep the Life Card form in sync so a later save does not clear it.
+          const pathInput = document.querySelector('[name="voice_path"]');
+          if (pathInput) pathInput.value = data.filename;
+          const enabled = document.querySelector('[name="voice_enabled"]');
+          if (enabled) enabled.checked = true;
+          setStatus("Voice greeting saved.");
+        } else {
+          setStatus(data.error || "Could not save the voice greeting.");
+        }
+      } catch (error) {
+        setStatus("Could not save the voice greeting. Is the server running?");
+      }
+    }
+
+    async function startRecording() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setStatus("This browser does not support microphone recording.");
+        return;
+      }
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (error) {
+        const reasons = {
+          NotAllowedError: "Microphone permission was blocked. Allow access in your browser settings.",
+          PermissionDeniedError: "Microphone permission was blocked. Allow access in your browser settings.",
+          NotFoundError: "No microphone was found.",
+        };
+        setStatus(reasons[error.name] || "Could not start recording: " + error.message);
+        return;
+      }
+
+      chunks = [];
+      let options = {};
+      if (window.MediaRecorder && MediaRecorder.isTypeSupported) {
+        if (MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) {
+          options = { mimeType: "audio/webm;codecs=opus" };
+        } else if (MediaRecorder.isTypeSupported("audio/ogg;codecs=opus")) {
+          options = { mimeType: "audio/ogg;codecs=opus" };
+        }
+      }
+
+      recorder = new MediaRecorder(micStream, options);
+      recorder.addEventListener("dataavailable", function (event) {
+        if (event.data && event.data.size > 0) chunks.push(event.data);
+      });
+      recorder.addEventListener("stop", function () {
+        if (micStream) {
+          micStream.getTracks().forEach(function (track) { track.stop(); });
+          micStream = null;
+        }
+        const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+        setRecording(false);
+        if (blob.size > 0) uploadRecording(blob);
+        else setStatus("Nothing was recorded. Try again.");
+      });
+
+      recorder.start();
+      setRecording(true);
+      setStatus("Recording… press Stop when you are done.");
+    }
+
+    function stopRecording() {
+      if (recorder && recorder.state !== "inactive") recorder.stop();
+    }
+
+    recordBtn.addEventListener("click", startRecording);
+    stopBtn.addEventListener("click", stopRecording);
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    initEditor();
+    initPhotoPreviews();
+    initWebcam();
+    initVoiceRecorder();
+  });
+})();

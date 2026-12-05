@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}Add a person{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">People</p>
+    <h1>Add a person</h1>
+    <p>Create a Life Card for someone the wearer knows. Keep the cue short, positive, and factual.</p>
+  </div>
+  <a class="btn btn-secondary" href="{{ url_for('people') }}">← Back to people</a>
+</div>
+
+<div class="add-grid">
+  <section class="card info-card">
+    <h2>Before you add someone</h2>
+    <ol>
+      <li>Explain the system and get their consent to be enrolled.</li>
+      <li>Use the name the wearer knows them by.</li>
+      <li>Choose how much detail the wearer should see.</li>
+      <li>Add one clear profile photo, if they agree. After saving, you can capture more enrolment photos from the live view.</li>
+    </ol>
+    <div class="notice" style="margin-top: 16px;">
+      <div>Everything stays on this device. Unknown faces are never saved.</div>
+    </div>
+  </section>
+
+  <section class="card add-form-card">
+    <form method="post" action="{{ url_for('add_person') }}" enctype="multipart/form-data" data-editor>
+      <div class="photo-block">
+        <img class="photo-large" src="{{ url_for('avatar', name='New') }}"
+             alt="Profile photo preview" data-photo-preview>
+        <div class="photo-actions">
+          <label for="photo-upload">Choose photo</label>
+          <input type="file" id="photo-upload" name="photo"
+                 accept="image/png,image/jpeg,image/webp" data-photo-input>
+          <span class="photo-hint">Optional · PNG, JPG or WEBP</span>
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label for="preferred_name">Preferred name <span class="required">*</span></label>
+        <input type="text" id="preferred_name" name="preferred_name" required maxlength="80"
+               data-field="preferred_name" placeholder="Sarah" autofocus>
+      </div>
+
+      <div class="form-field">
+        <label for="relationship">Relationship</label>
+        <input type="text" id="relationship" name="relationship" maxlength="120"
+               data-field="relationship" placeholder="Your daughter">
+      </div>
+
+      <div class="form-field">
+        <label for="memory_cue">Memory cue</label>
+        <textarea id="memory_cue" name="memory_cue" maxlength="300"
+                  data-field="memory_cue" placeholder="You enjoy cooking together."></textarea>
+        <span class="hint">One calm, familiar sentence. Leave blank if no cue is wanted.</span>
+      </div>
+
+      <div class="form-field">
+        <label>Cue level</label>
+        <div class="level-picker" role="radiogroup" aria-label="Cue level">
+          {% for level, label in cue_levels.items() %}
+            <input type="radio" id="cue-{{ level }}" name="cue_level" value="{{ level }}"
+                   {{ 'checked' if level == 1 }}>
+            <label for="cue-{{ level }}">{{ label }}<span>{{ cue_descriptions[level] }}</span></label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="wearer-preview">
+        <div class="wp-label">What the wearer will see</div>
+        <div class="wp-name" data-preview-name>Preferred name</div>
+        <div class="wp-relationship" data-preview-relationship style="display:none;"></div>
+        <div class="wp-cue" data-preview-cue style="display:none;"></div>
+        <div class="wp-empty" data-preview-empty>Add a name to see the reminder.</div>
+      </div>
+
+      <details class="extra">
+        <summary>Consent, status &amp; more</summary>
+        <div class="extra-body">
+          <label class="check" for="active-toggle" style="margin-bottom:14px;">
+            <input type="checkbox" id="active-toggle" name="active" checked>
+            <span class="check-text">
+              <strong>Active</strong>
+              <span>Paused people are never shown to the wearer.</span>
+            </span>
+          </label>
+
+          <div class="field-row">
+            <div class="form-field">
+              <label for="consent_status">Consent status</label>
+              <select id="consent_status" name="consent_status">
+                {% for status in consent_statuses %}
+                  <option value="{{ status }}" {{ 'selected' if status == 'pending' }}>{{ status | capitalize }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="consent_date">Consent date</label>
+              <input type="date" id="consent_date" name="consent_date">
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label for="consent_recorded_by">Consent recorded by</label>
+            <input type="text" id="consent_recorded_by" name="consent_recorded_by"
+                   maxlength="120" placeholder="Caregiver name">
+          </div>
+
+          <div class="form-field">
+            <label for="language">Language</label>
+            <select id="language" name="language">
+              {% for language in languages %}
+                <option value="{{ language }}" {{ 'selected' if language == settings['language'] }}>{{ language }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+      </details>
+
+      <div class="editor-actions">
+        <a class="btn btn-secondary" href="{{ url_for('people') }}">Cancel</a>
+        <button class="btn" type="submit">Create Life Card</button>
+      </div>
+    </form>
+  </section>
+</div>
+{% endblock %}
