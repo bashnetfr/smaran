@@ -27,13 +27,6 @@
     if (element) element.style.display = visible ? "" : "none";
   }
 
-  function reminderSentence(name, relationship, cue, level) {
-    let text = name || "Name";
-    if (level >= 2 && relationship) text += ", " + relationship.toLowerCase();
-    if (level >= 3 && cue) text += ". " + cue;
-    return text;
-  }
-
   function updatePreview() {
     const name = fieldValue("preferred_name");
     const relationship = fieldValue("relationship");
@@ -47,15 +40,6 @@
     toggle("[data-preview-relationship]", level >= 2 && relationship !== "");
     toggle("[data-preview-cue]", level >= 3 && cue !== "");
     toggle("[data-preview-empty]", !name && !relationship && !cue);
-
-    const reminder = document.querySelector("[data-camera-reminder]");
-    if (reminder) reminder.textContent = reminderSentence(name, relationship, cue, level);
-
-    const nameTag = document.querySelector("[data-camera-name]");
-    if (nameTag) {
-      nameTag.textContent = name || "Name";
-      nameTag.style.display = name ? "" : "none";
-    }
   }
 
   function initEditor() {
@@ -90,24 +74,22 @@
 
   function setCameraStatus(state, message) {
     const badge = document.querySelector("[data-camera-badge]");
-    const empty = document.querySelector("[data-camera-empty]");
-    const title = document.querySelector("[data-camera-empty-title]");
-    const text = document.querySelector("[data-camera-empty-text]");
+    const hint = document.querySelector("[data-camera-hint]");
     const startBtn = document.querySelector("[data-camera-start]");
 
     if (badge) {
       badge.textContent = state === "on" ? "Camera on" : "Camera off";
       badge.classList.toggle("off", state !== "on");
     }
-    if (state === "on") {
-      if (empty) empty.style.display = "none";
-      if (startBtn) startBtn.style.display = "none";
-    } else {
-      if (empty) empty.style.display = "";
-      if (title) title.textContent = state === "error" ? "Camera unavailable" : "Camera is off";
-      if (text) text.textContent = message || "Click “Enable camera” and allow access when your browser asks.";
-      if (startBtn) startBtn.style.display = "";
+    if (hint) {
+      if (state === "on") {
+        hint.textContent = "Camera is on. Video stays in this browser and never leaves your computer.";
+      } else {
+        hint.textContent =
+          message || "Camera is off. Click “Enable camera” and allow access when your browser asks.";
+      }
     }
+    if (startBtn) startBtn.style.display = state === "on" ? "none" : "";
   }
 
   async function startCamera() {
@@ -128,8 +110,6 @@
       video.srcObject = cameraStream;
       await video.play().catch(function () {});
       setCameraStatus("on");
-      const hint = document.querySelector("[data-camera-hint]");
-      if (hint) hint.textContent = "Camera is on. Video stays in this browser and never leaves your computer.";
     } catch (error) {
       const reasons = {
         NotAllowedError: "Camera permission was blocked. Click the camera icon in your browser's address bar, allow access, then press Enable camera.",

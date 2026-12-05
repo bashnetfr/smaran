@@ -29,23 +29,9 @@
       </div>
       <div class="camera-view">
         <video data-webcam autoplay muted playsinline></video>
-        <div class="camera-empty" data-camera-empty>
-          <div>
-            <strong data-camera-empty-title>Camera is off</strong>
-            <span data-camera-empty-text>Click “Enable camera” and allow access when your browser asks.</span>
-          </div>
-        </div>
-        {% if selected %}
-          <div class="face-box" aria-hidden="true" data-face-box></div>
-          <div class="camera-name-tag" data-camera-name>{{ selected['preferred_name'] }}</div>
-          <p class="camera-reminder">
-            <span data-camera-reminder>{{ selected['preferred_name'] }}{% if selected['cue_level'] >= 2 and selected['relationship'] %}, {{ selected['relationship'] | lower }}{% endif %}{% if selected['cue_level'] >= 3 and selected['memory_cue'] %}. {{ selected['memory_cue'] }}{% endif %}</span>
-            <span class="cue-level">Level {{ selected['cue_level'] }}</span>
-          </p>
-        {% endif %}
       </div>
-      <p class="camera-hint" data-camera-hint>
-        Your browser will ask for camera permission. Video never leaves this computer.
+      <p class="camera-hint" data-camera-hint aria-live="polite">
+        Camera is off. Click “Enable camera” and allow access when your browser asks.
       </p>
     </section>
 
