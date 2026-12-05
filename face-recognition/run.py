@@ -99,21 +99,85 @@ class Recognizer(threading.Thread):
                 time.sleep(wait)
 
 
+_FONT = cv2.FONT_HERSHEY_SIMPLEX
+_PANEL_BG = (47, 48, 23)       # BGR for #17302F (live-view dark teal)
+_PANEL_BORDER = (107, 111, 31)  # BGR for #1F6F6B (primary teal)
+_HIGHLIGHT = (197, 209, 79)    # BGR for #4FD1C5 (live-view highlight)
+_WHITE = (255, 255, 255)
+_MUTED = (201, 209, 197)
+_AMBER = (120, 210, 255)
+
+
+def _rounded_panel(frame, x1, y1, x2, y2, radius=12, alpha=0.85):
+    """Translucent dark-teal rounded panel with a teal outline."""
+    r = max(1, radius)
+    overlay = frame.copy()
+    cv2.rectangle(overlay, (x1 + r, y1), (x2 - r, y2), _PANEL_BG, -1)
+    cv2.rectangle(overlay, (x1, y1 + r), (x2, y2 - r), _PANEL_BG, -1)
+    for cx, cy in ((x1 + r, y1 + r), (x2 - r, y1 + r), (x1 + r, y2 - r), (x2 - r, y2 - r)):
+        cv2.circle(overlay, (cx, cy), r, _PANEL_BG, -1)
+    cv2.addWeighted(overlay, alpha, frame, 1 - alpha, 0, frame)
+    for (cx, cy), start in (
+        ((x1 + r, y1 + r), 180), ((x2 - r, y1 + r), 270),
+        ((x2 - r, y2 - r), 0), ((x1 + r, y2 - r), 90),
+    ):
+        cv2.ellipse(frame, (cx, cy), (r, r), 0, start, start + 90, _PANEL_BORDER, 2, cv2.LINE_AA)
+    cv2.line(frame, (x1 + r, y1), (x2 - r, y1), _PANEL_BORDER, 2, cv2.LINE_AA)
+    cv2.line(frame, (x1 + r, y2), (x2 - r, y2), _PANEL_BORDER, 2, cv2.LINE_AA)
+    cv2.line(frame, (x1, y1 + r), (x1, y2 - r), _PANEL_BORDER, 2, cv2.LINE_AA)
+    cv2.line(frame, (x2, y1 + r), (x2, y2 - r), _PANEL_BORDER, 2, cv2.LINE_AA)
+
+
+def _draw_chip(frame, lines):
+    """Small translucent info chip, top-right. lines = [(text, BGR), ...]."""
+    scale, th, lh, pad = 0.5, 1, 22, 10
+    tw = max(cv2.getTextSize(text, _FONT, scale, th)[0][0] for text, _ in lines)
+    pw, ph = tw + 2 * pad, len(lines) * lh + 2 * pad - 6
+    _, w = frame.shape[:2]
+    x1, y1 = w - 12 - pw, 12
+    _rounded_panel(frame, x1, y1, x1 + pw, y1 + ph, radius=10, alpha=0.72)
+    for i, (text, color) in enumerate(lines):
+        cv2.putText(frame, text, (x1 + pad, y1 + pad + 16 + i * lh), _FONT,
+                    scale, color, th, cv2.LINE_AA)
+
+
+def _draw_tag(frame, text, x, y):
+    """Small name tag just above a face box."""
+    scale, th, pad = 0.55, 1, 8
+    tw, th_text = cv2.getTextSize(text, _FONT, scale, th)[0][:2]
+    pw, ph = tw + 2 * pad, th_text + 2 * pad
+    x1 = max(6, min(x, frame.shape[1] - pw - 6))
+    y1 = max(6, y)
+    _rounded_panel(frame, x1, y1, x1 + pw, y1 + ph, radius=8, alpha=0.9)
+    cv2.putText(frame, text, (x1 + pad, y1 + pad + th_text), _FONT,
+                scale, _WHITE, th, cv2.LINE_AA)
+
+
 def draw_cue(frame, text):
+    """Compact centred cue panel at the bottom (never full-width)."""
+    scale, th, lh, pad_x, pad_y = 0.72, 2, 30, 16, 12
     h, w = frame.shape[:2]
-    words, lines, line = text.split(), [], ""
-    for word in words:
-        if len(line) + len(word) + 1 > 34:
-            lines.append(line)
-            line = word
+    max_text_w = max(180, min(w - 48, 540) - 2 * pad_x)
+    lines: list[str] = []
+    current = ""
+    for word in text.split():
+        trial = f"{current} {word}".strip()
+        if not current or cv2.getTextSize(trial, _FONT, scale, th)[0][0] <= max_text_w:
+            current = trial
         else:
-            line = f"{line} {word}".strip()
-    lines.append(line)
-    bar_h = 20 + 38 * len(lines)
-    cv2.rectangle(frame, (0, h - bar_h), (w, h), (0, 0, 0), -1)
-    for i, ln in enumerate(lines):
-        cv2.putText(frame, ln, (16, h - bar_h + 36 + 38 * i), cv2.FONT_HERSHEY_SIMPLEX,
-                    1.0, (255, 255, 255), 2, cv2.LINE_AA)
+            lines.append(current)
+            current = word
+    if current:
+        lines.append(current)
+    text_w = max(cv2.getTextSize(line, _FONT, scale, th)[0][0] for line in lines)
+    pw = text_w + 2 * pad_x
+    ph = len(lines) * lh + 2 * pad_y - 8
+    x1 = (w - pw) // 2
+    y2 = h - 14
+    _rounded_panel(frame, x1, y2 - ph, x1 + pw, y2, radius=14, alpha=0.85)
+    for i, line in enumerate(lines):
+        cv2.putText(frame, line, (x1 + pad_x, y2 - ph + pad_y + 20 + i * lh), _FONT,
+                    scale, _WHITE, th, cv2.LINE_AA)
 
 
 def main():
@@ -211,16 +275,28 @@ def main():
             if fresh:
                 x1, y1, x2, y2 = res["bbox"]
                 announced = now < cue_until and res.get("person_id") == cue_pid
-                cv2.rectangle(view, (x1, y1), (x2, y2), (0, 200, 0) if announced else (150, 150, 150), 2)
+                cv2.rectangle(view, (x1, y1), (x2, y2),
+                              _HIGHLIGHT if announced else (170, 170, 170),
+                              3 if announced else 2, cv2.LINE_AA)
+                if announced:
+                    name = people.get(cue_pid, {}).get("name")
+                    if name:
+                        _draw_tag(view, name, x1, y1 - 38)
             if now < cue_until:
                 draw_cue(view, cue_text)
+            chip_lines = []
             if paused:
-                cv2.putText(view, "QUIET MODE", (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 200, 255), 2)
+                chip_lines.append(("QUIET MODE", _AMBER))
             if args.debug:
-                dbg = f"{res.get('status')} best={res.get('best', 0):.2f} 2nd={res.get('second', 0):.2f} {recognizer.last_ms:.0f}ms"
+                chip_lines.append((f"{res.get('status')}", _WHITE))
+                chip_lines.append((
+                    f"best {res.get('best', 0):.2f} · 2nd {res.get('second', 0):.2f} · {recognizer.last_ms:.0f}ms",
+                    _MUTED,
+                ))
                 if res.get("reason"):
-                    dbg += f" ({res['reason']})"
-                cv2.putText(view, dbg, (10, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 0), 1)
+                    chip_lines.append((f"({res['reason'][:28]})", _MUTED))
+            if chip_lines:
+                _draw_chip(view, chip_lines)
 
             if not args.no_window:
                 cv2.imshow("Memory Cue Mini", view)
