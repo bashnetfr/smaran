@@ -730,12 +730,6 @@ def _store_enrolment_photo(person_id: int, upload) -> int | None:
         raise
 
 
-def _promote_first_photo(person, filename: str) -> None:
-    """Use the first captured photo as the profile photo if none is set."""
-    if person is not None and not person_photo_filename(person):
-        db.set_person_photo(person["id"], filename)
-
-
 @app.route("/people/<int:person_id>/photos", methods=["POST"])
 def upload_enrolment_photos(person_id: int):
     person = db.get_person(person_id)
@@ -765,7 +759,8 @@ def upload_enrolment_photos(person_id: int):
         flash(str(error), "error")
     else:
         if saved:
-            _promote_first_photo(person, saved[0][1])
+            # Enrolment uploads never change the profile picture; that is set
+            # only via the Life Card editor upload or the gallery star (★).
             flash(f"{len(saved)} photo(s) uploaded to data/{segment}/photos/.", "success")
         else:
             flash("Choose at least one image to upload.", "error")
@@ -786,7 +781,8 @@ def capture_enrolment_photo(person_id: int):
 
     photo_row = db.get_enrolment_photo(photo_id)
     filename = photo_row["filename"]
-    _promote_first_photo(person, filename)
+    # Captures are enrolment photos only; they never become the profile
+    # picture automatically (use the editor upload or the gallery ★).
     return jsonify(
         ok=True,
         id=photo_id,
