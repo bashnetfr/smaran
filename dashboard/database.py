@@ -1,11 +1,3 @@
-"""SQLite storage for Smaran.
-
-Stores enrolled people (Life Cards), reminder settings, and consent records.
-Face embeddings live in the same database; they are generated automatically
-from enrolment photos by ``face-recognition/dashboard_bridge.py`` (run as a
-subprocess by ``face_embedding``) once consent is granted.
-"""
-
 from __future__ import annotations
 
 import os
@@ -30,7 +22,9 @@ def get_connection(db_path: Path | str = DB_PATH) -> sqlite3.Connection:
     return connection
 
 
-def _ensure_column(connection: sqlite3.Connection, table: str, column: str, ddl: str) -> None:
+def _ensure_column(
+    connection: sqlite3.Connection, table: str, column: str, ddl: str
+) -> None:
     """Add a column to an existing table if it is missing (simple migration)."""
     existing = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
     if column not in existing:
@@ -40,8 +34,7 @@ def _ensure_column(connection: sqlite3.Connection, table: str, column: str, ddl:
 def init_db(db_path: Path | str = DB_PATH) -> None:
     """Create tables and default settings if they do not exist."""
     with get_connection(db_path) as connection:
-        connection.executescript(
-            """
+        connection.executescript("""
             CREATE TABLE IF NOT EXISTS people (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 preferred_name TEXT NOT NULL,
@@ -93,14 +86,17 @@ def init_db(db_path: Path | str = DB_PATH) -> None:
             );
 
             INSERT OR IGNORE INTO settings (id) VALUES (1);
-            """
-        )
+            """)
         existing_people_cols = {
             row[1] for row in connection.execute("PRAGMA table_info(people)")
         }
         _ensure_column(connection, "people", "photo_path", "TEXT")
-        _ensure_column(connection, "people", "caregiver_consent", "INTEGER NOT NULL DEFAULT 0")
-        _ensure_column(connection, "people", "photo_consent", "INTEGER NOT NULL DEFAULT 0")
+        _ensure_column(
+            connection, "people", "caregiver_consent", "INTEGER NOT NULL DEFAULT 0"
+        )
+        _ensure_column(
+            connection, "people", "photo_consent", "INTEGER NOT NULL DEFAULT 0"
+        )
         if (
             "caregiver_consent" not in existing_people_cols
             or "photo_consent" not in existing_people_cols
@@ -172,7 +168,9 @@ def _clean_person(data: dict[str, Any]) -> dict[str, Any]:
         "photo_path",
     ):
         value = cleaned.get(field)
-        cleaned[field] = value.strip() if isinstance(value, str) and value.strip() else None
+        cleaned[field] = (
+            value.strip() if isinstance(value, str) and value.strip() else None
+        )
 
     try:
         cue_level = int(cleaned.get("cue_level") or 1)
@@ -189,12 +187,18 @@ def _clean_person(data: dict[str, Any]) -> dict[str, Any]:
 
     cooldown = cleaned.get("cooldown_override")
     try:
-        cleaned["cooldown_override"] = int(cooldown) if cooldown not in (None, "") else None
+        cleaned["cooldown_override"] = (
+            int(cooldown) if cooldown not in (None, "") else None
+        )
     except (TypeError, ValueError):
         cleaned["cooldown_override"] = None
 
     status = (cleaned.get("consent_status") or "pending").strip().lower()
-    cleaned["consent_status"] = status if status in {"pending", "granted", "declined", "withdrawn"} else "pending"
+    cleaned["consent_status"] = (
+        status
+        if status in {"pending", "granted", "declined", "withdrawn"}
+        else "pending"
+    )
     cleaned["caregiver_consent"] = 1 if cleaned.get("caregiver_consent") else 0
     cleaned["photo_consent"] = 1 if cleaned.get("photo_consent") else 0
     # Granted requires both tickboxes (caregiver + photo consent).
@@ -205,7 +209,9 @@ def _clean_person(data: dict[str, Any]) -> dict[str, Any]:
     # The consent date is always the current date.
     cleaned["consent_date"] = date.today().isoformat()
 
-    cleaned["consent_recorded_by"] = (cleaned.get("consent_recorded_by") or "").strip() or None
+    cleaned["consent_recorded_by"] = (
+        cleaned.get("consent_recorded_by") or ""
+    ).strip() or None
     cleaned["consent_date"] = (cleaned.get("consent_date") or "").strip() or None
 
     cleaned["active"] = 1 if cleaned.get("active") else 0
@@ -292,6 +298,7 @@ def set_person_voice(person_id: int, filename: str | None, enabled: bool) -> Non
 # Enrolment photos (for future face-model training)
 # ---------------------------------------------------------------------------
 
+
 def add_enrolment_photo(person_id: int, filename: str) -> int:
     with get_connection() as connection:
         cursor = connection.execute(
@@ -332,7 +339,9 @@ def update_enrolment_photo_filename(photo_id: int, filename: str) -> None:
         connection.commit()
 
 
-def add_embeddings(person_id: int, embeddings: list[bytes], model_name: str = "buffalo_m") -> int:
+def add_embeddings(
+    person_id: int, embeddings: list[bytes], model_name: str = "buffalo_m"
+) -> int:
     """Store unit-vector embeddings (float32 bytes) for a person."""
     with get_connection() as connection:
         connection.executemany(
@@ -454,7 +463,9 @@ def get_settings() -> sqlite3.Row:
 
 
 def update_settings(data: dict[str, Any]) -> None:
-    def as_int(field: str, default: int, low: int | None = None, high: int | None = None) -> int:
+    def as_int(
+        field: str, default: int, low: int | None = None, high: int | None = None
+    ) -> int:
         try:
             value = int(data.get(field, default))
         except (TypeError, ValueError):
@@ -511,10 +522,13 @@ def update_settings(data: dict[str, Any]) -> None:
 # Summary helpers for the overview page
 # ---------------------------------------------------------------------------
 
+
 def get_stats() -> dict[str, int]:
     with get_connection() as connection:
         total = connection.execute("SELECT COUNT(*) FROM people").fetchone()[0]
-        active = connection.execute("SELECT COUNT(*) FROM people WHERE active = 1").fetchone()[0]
+        active = connection.execute(
+            "SELECT COUNT(*) FROM people WHERE active = 1"
+        ).fetchone()[0]
         paused = total - active
         consent_granted = connection.execute(
             "SELECT COUNT(*) FROM people WHERE consent_status = 'granted'"

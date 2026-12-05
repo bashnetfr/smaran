@@ -83,7 +83,7 @@
     }
     if (hint) {
       if (state === "on") {
-        hint.textContent = "Camera is on. Video stays in this browser and never leaves your computer.";
+        hint.textContent = "Camera is on. The live check looks for one sharp, well-lit face — a green box means ready to capture. Frames are checked on this computer only and are not saved.";
       } else {
         hint.textContent =
           message || "Camera is off. Click “Enable camera” and allow access when your browser asks.";
@@ -97,6 +97,7 @@
     if (!video) return;
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      stopLiveCheck();
       setCameraStatus("error", "This browser does not support camera access. Try a recent Chrome, Firefox, or Safari.");
       return;
     }
@@ -110,7 +111,9 @@
       video.srcObject = cameraStream;
       await video.play().catch(function () {});
       setCameraStatus("on");
+      startLiveCheck();
     } catch (error) {
+      stopLiveCheck();
       const reasons = {
         NotAllowedError: "Camera permission was blocked. Click the camera icon in your browser's address bar, allow access, then press Enable camera.",
         PermissionDeniedError: "Camera permission was blocked. Allow access in your browser settings and try again.",
@@ -123,11 +126,316 @@
     }
   }
 
+  // -------------------------------------------------------------------------
+  // Live enrolment-quality check: throttled frames -> /camera/analyze.
+  // The server verdict uses the same gate as enrolment, so a green box
+  // (ready) means "this frame would be embedded". Capture stays disabled
+  // until then (with a Capture anyway override), unless the check itself
+  // is unavailable — then capture falls back to the previous flow.
+  // -------------------------------------------------------------------------
+  let liveTimer = null;
+  let liveInFlight = false;
+  let liveVerdict = null;
+  let liveState = "off"; // off | starting | ready | warn | unavailable
+  let liveFrameSize = { width: 0, height: 0 };
+  let captureInFlight = false;
+  let overlayTracks = [];
+  let overlayLoopStarted = false;
+
+  function grabFrameCanvas() {
+    const video = document.querySelector("[data-webcam]");
+    if (!video || video.readyState < 2 || !video.videoWidth) return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext("2d");
+    // Match the mirrored preview, so boxes line up with what is on screen
+    // and the saved photo looks how it did on screen.
+    context.translate(canvas.width, 0);
+    context.scale(-1, 1);
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  }
+
+  function setLiveBanner(state, text) {
+    const banner = document.querySelector("[data-live-banner]");
+    if (!banner) return;
+    if (banner.dataset.state === state && banner.textContent === text) return;
+    banner.dataset.state = state;
+    banner.textContent = text;
+  }
+
+  function renderLiveChecklist(checks, waitingText) {
+    document.querySelectorAll("[data-live-check]").forEach(function (row) {
+      const check = checks ? checks[row.dataset.liveCheck] : null;
+      const state = check ? check.state || "unknown" : "unknown";
+      const detail = check ? check.message || "" : waitingText || "";
+      row.dataset.state = state;
+      const icon = row.querySelector(".live-check-icon");
+      if (icon) icon.textContent = state === "pass" ? "✓" : state === "fail" ? "!" : "–";
+      const detailEl = row.querySelector("[data-live-detail]");
+      if (detailEl && detailEl.textContent !== detail) detailEl.textContent = detail;
+    });
+  }
+
+  function updateCaptureGate() {
+    const captureBtn = document.querySelector("[data-capture-photo]");
+    const anywayBtn = document.querySelector("[data-capture-anyway]");
+    let enabled = false;
+    let showAnyway = false;
+    if (cameraStream && !captureInFlight) {
+      if (liveVerdict && liveVerdict.ready) enabled = true;
+      else if (liveState === "unavailable") enabled = true;
+      else if (liveVerdict || liveState === "starting") showAnyway = true;
+    }
+    if (captureBtn) captureBtn.disabled = !enabled;
+    if (anywayBtn) anywayBtn.hidden = !showAnyway;
+  }
+
+  function stopLiveCheck() {
+    if (liveTimer) {
+      clearTimeout(liveTimer);
+      liveTimer = null;
+    }
+    liveVerdict = null;
+    liveState = "off";
+    liveFrameSize = { width: 0, height: 0 };
+    overlayTracks = [];
+    setLiveBanner("off", "Live check starts when the camera is on");
+    renderLiveChecklist(null, "Waiting for the camera");
+    updateCaptureGate();
+  }
+
+  function startLiveCheck() {
+    liveState = "starting";
+    setLiveBanner("starting", "Starting live check…");
+    renderLiveChecklist(null, "Starting…");
+    updateCaptureGate();
+    scheduleLiveTick(150);
+  }
+
+  function scheduleLiveTick(delay) {
+    if (liveTimer) clearTimeout(liveTimer);
+    liveTimer = setTimeout(liveTick, delay);
+  }
+
+  function cameraSectionVisible() {
+    const sections = document.querySelectorAll('[data-life-section="camera"]');
+    if (!sections.length) return true;
+    return Array.prototype.some.call(sections, function (section) { return !section.hidden; });
+  }
+
+  function applyLiveVerdict(data) {
+    liveVerdict = data;
+    liveState = data.ready ? "ready" : "warn";
+    liveFrameSize = { width: data.width || 0, height: data.height || 0 };
+    if (data.ready) {
+      setLiveBanner("ready", "✓ Ready to capture — this photo should enrol");
+    } else {
+      const first = data.issues && data.issues[0];
+      setLiveBanner("warn", first ? first.message : "Not ready yet — see the checklist");
+    }
+    renderLiveChecklist(data.checks, "");
+    updateOverlayTargets(data);
+    updateCaptureGate();
+  }
+
+  function applyLiveUnavailable(data) {
+    liveVerdict = null;
+    overlayTracks = [];
+    if (data && data.starting) {
+      liveState = "starting";
+      setLiveBanner("starting", "Starting live check…");
+      renderLiveChecklist(null, "Starting…");
+    } else {
+      liveState = "unavailable";
+      setLiveBanner("warn", "Live check unavailable — photos are still checked after capture");
+      renderLiveChecklist(null, "Live check unavailable");
+    }
+    updateCaptureGate();
+  }
+
+  async function liveTick() {
+    liveTimer = null;
+    if (!cameraStream) return;
+    if (document.hidden || !cameraSectionVisible()) {
+      scheduleLiveTick(800);
+      return;
+    }
+    if (liveInFlight) {
+      scheduleLiveTick(250);
+      return;
+    }
+    const canvas = grabFrameCanvas();
+    if (!canvas) {
+      scheduleLiveTick(400);
+      return;
+    }
+    liveInFlight = true;
+    let delay = 1200;
+    try {
+      const blob = await new Promise(function (resolve) {
+        canvas.toBlob(resolve, "image/jpeg", 0.92);
+      });
+      if (!blob) throw new Error("blank frame");
+      const formData = new FormData();
+      formData.append("frame", blob, "frame.jpg");
+      const response = await fetch("/camera/analyze", { method: "POST", body: formData });
+      let data = null;
+      try {
+        data = await response.json();
+      } catch (error) {
+        data = null;
+      }
+      if (data && data.ok) {
+        delay = 250;
+        applyLiveVerdict(data);
+      } else if (data && data.available === false) {
+        delay = data.starting ? 900 : 2000;
+        applyLiveUnavailable(data);
+      } else {
+        delay = 800; // unreadable frame: keep the last verdict
+      }
+    } catch (error) {
+      applyLiveUnavailable({ starting: false });
+    } finally {
+      liveInFlight = false;
+    }
+    if (cameraStream) scheduleLiveTick(delay);
+  }
+
+  // Face boxes: targets arrive a few times a second; a rAF loop lerps the
+  // drawn boxes toward them so they track heads smoothly instead of jumping.
+  function updateOverlayTargets(data) {
+    const now = performance.now();
+    const faces = data.faces || [];
+    const used = new Set();
+    const maxDist = Math.max(data.width || 0, data.height || 0) * 0.35;
+    faces.forEach(function (face) {
+      const target = face.box;
+      const cx = (target[0] + target[2]) / 2;
+      const cy = (target[1] + target[3]) / 2;
+      let bestIndex = -1;
+      let bestDist = Infinity;
+      overlayTracks.forEach(function (track, index) {
+        if (used.has(index)) return;
+        const tx = (track.targetBox[0] + track.targetBox[2]) / 2;
+        const ty = (track.targetBox[1] + track.targetBox[3]) / 2;
+        const dist = Math.hypot(tx - cx, ty - cy);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIndex = index;
+        }
+      });
+      const style = face.is_main ? (data.ready ? "ready" : "warn") : "other";
+      if (bestIndex >= 0 && bestDist < maxDist) {
+        used.add(bestIndex);
+        const track = overlayTracks[bestIndex];
+        track.targetBox = target.slice();
+        track.style = style;
+        track.label = face.label || "";
+        track.seenAt = now;
+      } else {
+        overlayTracks.push({
+          box: target.slice(),
+          targetBox: target.slice(),
+          style: style,
+          label: face.label || "",
+          seenAt: now,
+        });
+      }
+    });
+  }
+
+  function roundRectPath(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    if (typeof ctx.roundRect === "function") ctx.roundRect(x, y, w, h, r);
+    else ctx.rect(x, y, w, h);
+  }
+
+  function drawOverlay() {
+    const view = document.querySelector("[data-camera-view]");
+    const canvas = document.querySelector("[data-camera-overlay]");
+    if (!view || !canvas) return;
+    const wCss = view.clientWidth;
+    const hCss = view.clientHeight;
+    if (!wCss || !hCss) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const bw = Math.round(wCss * dpr);
+    const bh = Math.round(hCss * dpr);
+    if (canvas.width !== bw || canvas.height !== bh) {
+      canvas.width = bw;
+      canvas.height = bh;
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, wCss, hCss);
+    if (!liveFrameSize.width || !overlayTracks.length) return;
+
+    const now = performance.now();
+    overlayTracks = overlayTracks.filter(function (track) { return now - track.seenAt < 900; });
+    // The video uses object-fit: cover, so map frame -> view with the same
+    // scale-and-centre-crop maths (the analysed frame is already mirrored,
+    // exactly like the preview, so no horizontal flip is needed here).
+    const scale = Math.max(wCss / liveFrameSize.width, hCss / liveFrameSize.height);
+    const offX = (wCss - liveFrameSize.width * scale) / 2;
+    const offY = (hCss - liveFrameSize.height * scale) / 2;
+
+    overlayTracks.forEach(function (track) {
+      for (let i = 0; i < 4; i++) track.box[i] += (track.targetBox[i] - track.box[i]) * 0.4;
+      const x = offX + track.box[0] * scale;
+      const y = offY + track.box[1] * scale;
+      const w = (track.box[2] - track.box[0]) * scale;
+      const h = (track.box[3] - track.box[1]) * scale;
+      if (w <= 0 || h <= 0) return;
+      const colors = { ready: "#2fbf71", warn: "#f2a93b", other: "rgba(242,169,59,0.9)" };
+      const color = colors[track.style] || colors.warn;
+
+      ctx.save();
+      if (track.style === "ready") {
+        ctx.fillStyle = "rgba(47,191,113,0.10)";
+        roundRectPath(ctx, x, y, w, h, 10);
+        ctx.fill();
+      }
+      ctx.strokeStyle = color;
+      ctx.lineWidth = track.style === "other" ? 2 : 3;
+      if (track.style === "other") ctx.setLineDash([7, 5]);
+      roundRectPath(ctx, x, y, w, h, 10);
+      ctx.stroke();
+      ctx.restore();
+
+      if (track.label) {
+        ctx.font = "600 12px Inter, sans-serif";
+        const tw = ctx.measureText(track.label).width + 16;
+        let lx = Math.max(4, Math.min(x, wCss - tw - 4));
+        let ly = y - 26;
+        if (ly < 4) ly = y + 8;
+        ctx.fillStyle = color;
+        roundRectPath(ctx, lx, ly, tw, 20, 10);
+        ctx.fill();
+        ctx.fillStyle = "#10201c";
+        ctx.textBaseline = "middle";
+        ctx.fillText(track.label, lx + 8, ly + 11);
+      }
+    });
+  }
+
+  function startOverlayLoop() {
+    if (overlayLoopStarted) return;
+    overlayLoopStarted = true;
+    const loop = function () {
+      drawOverlay();
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }
+
   function stopCamera() {
     if (cameraStream) {
       cameraStream.getTracks().forEach(function (track) { track.stop(); });
       cameraStream = null;
     }
+    stopLiveCheck();
   }
 
   function appendCapturedThumb(data, personId) {
@@ -182,7 +490,7 @@
     if (count) count.textContent = data.count;
   }
 
-  function capturePhoto(button) {
+  function capturePhoto(button, force) {
     const video = document.querySelector("[data-webcam]");
     const status = document.querySelector("[data-capture-status]");
     const personId = button.getAttribute("data-person-id");
@@ -191,19 +499,35 @@
       if (status) status.textContent = "Start the camera first, then capture a photo.";
       return;
     }
+    if (captureInFlight) return;
+    // Capture is only enabled on a green verdict (or when the live check
+    // is unavailable); guard here too in case the verdict changed between
+    // the last check and the click. "Capture anyway" forces the shot.
+    if (!force && liveVerdict && !liveVerdict.ready) {
+      const first = liveVerdict.issues && liveVerdict.issues[0];
+      if (status) {
+        status.textContent = first
+          ? first.message
+          : "Not ready yet — see the checklist below the camera.";
+      }
+      return;
+    }
 
-    const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth || 640;
-    canvas.height = video.videoHeight || 480;
-    const context = canvas.getContext("2d");
-    // Match the mirrored preview, so the saved photo looks how it did on screen.
-    context.translate(canvas.width, 0);
-    context.scale(-1, 1);
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const canvas = grabFrameCanvas();
+    if (!canvas) {
+      if (status) status.textContent = "Start the camera first, then capture a photo.";
+      return;
+    }
 
     if (status) status.textContent = "Saving photo…";
+    captureInFlight = true;
+    updateCaptureGate();
     canvas.toBlob(function (blob) {
-      if (!blob) return;
+      if (!blob) {
+        captureInFlight = false;
+        updateCaptureGate();
+        return;
+      }
       const formData = new FormData();
       formData.append("photo", blob, "capture.png");
       fetch("/people/" + personId + "/photos/capture", {
@@ -212,12 +536,23 @@
       })
         .then(function (response) { return response.json(); })
         .then(function (data) {
+          captureInFlight = false;
           if (data.ok) {
             appendCapturedThumb(data, personId);
             if (status) {
-              status.textContent = data.path
+              let message = data.path
                 ? "Photo captured and saved to " + data.path + " (" + data.count + " total)."
                 : "Photo captured and saved to the local database (" + data.count + " total).";
+              // The server ran the same quality gate on the saved frame:
+              // report its verdict now, not after background embedding.
+              if (data.quality) {
+                message += data.quality.ready
+                  ? " Live check: ready ✓"
+                  : data.quality.issues && data.quality.issues.length
+                    ? " Live check: " + data.quality.issues.join(" ")
+                    : "";
+              }
+              status.textContent = message;
             }
             if (data.recognition) {
               updateRecognitionUI(data.recognition);
@@ -226,9 +561,12 @@
           } else if (status) {
             status.textContent = data.error || "Could not save the photo.";
           }
+          updateCaptureGate();
         })
         .catch(function () {
+          captureInFlight = false;
           if (status) status.textContent = "Could not save the photo. Is the server running?";
+          updateCaptureGate();
         });
     }, "image/png");
   }
@@ -255,7 +593,11 @@
         .then(function (data) {
           if (!data.ok) return;
           updateRecognitionUI(data);
-          if (statusEl && data.message) statusEl.textContent = data.message;
+          // Only replace the capture line once embedding settles, so it
+          // doesn't clobber the just-saved / live-check message.
+          if (statusEl && data.message && data.state !== "pending" && data.state !== "running") {
+            statusEl.textContent = data.message;
+          }
           if ((data.state === "pending" || data.state === "running") && attempts < 40) {
             setTimeout(tick, 1500);
           }
@@ -286,8 +628,12 @@
       startBtn.addEventListener("click", function () { startCamera(); });
     }
     document.querySelectorAll("[data-capture-photo]").forEach(function (button) {
-      button.addEventListener("click", function () { capturePhoto(button); });
+      button.addEventListener("click", function () { capturePhoto(button, false); });
     });
+    document.querySelectorAll("[data-capture-anyway]").forEach(function (button) {
+      button.addEventListener("click", function () { capturePhoto(button, true); });
+    });
+    startOverlayLoop();
 
     // Ask for permission as soon as the page opens.
     startCamera();
