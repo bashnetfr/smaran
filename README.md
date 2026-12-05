@@ -1,89 +1,129 @@
-# Smaran — a calm reminder for a familiar face
+# Smaran
 
-Smaran is a small prototype that was made for a very specific, human moment. Imagine that someone you love walks into the room, you know that you know them, but their name and your connection to them do not come to mind straight away. That moment can be embarrassing and upsetting, and it can make a person withdraw from a conversation they would otherwise enjoy. Smaran is an attempt to make that moment a little easier. A camera watches the scene in front of the wearer, and if — and only if — it is confident that it is looking at one of a small number of familiar people who agreed beforehand to be recognised, it shows or speaks a short reminder that a caregiver wrote in advance. A typical reminder might read, “Sarah — your daughter — you enjoy cooking together.”
+Smaran is a local-only prototype that helps someone in the early stages of Alzheimer's recognise familiar people. When the camera confidently recognises an enrolled person, it shows a short caregiver-written reminder called a **Life Card**.
 
-## Start here: the shortest path to seeing it work
+> **Sarah**<br>
+> Your daughter<br>
+> You enjoy cooking together.
 
-If you would like to see Smaran working rather than only reading about it, the experience has two halves, and it helps to know that before you begin. The first half is the caregiver dashboard, which is an ordinary web page that runs only on this computer and in which a caregiver prepares a “Life Card” for each familiar person. The second half is a separate camera window, which uses those prepared Life Cards to recognise a person sitting in front of the webcam and to show their reminder on screen. The dashboard prepares everything, and the camera window recognises people. Keeping those two jobs separate in your mind will make everything that follows much clearer, because looking at the dashboard camera, for example, does not tell you who is in front of it — it only helps you take good enrolment photographs.
+If the camera is unsure, Smaran stays silent rather than guessing.
 
-To try it yourself, you will first need the small amount of one-time preparation described in the section called “Preparing your computer” below. Once that is done, you start the dashboard by running `./run.sh` from the top folder of this project and opening the address it prints in your browser, and the detailed guide in `dashboard/README.md` will then walk you through clicking “Add a person”, writing their Life Card, and taking photographs of them. You will know that preparation has succeeded when the person’s card carries a badge saying “Ready to recognise”, and only then is it worth opening the camera window described in the section called “Trying the recognition window”. At that point a consenting volunteer simply sits in front of the webcam, looks at the camera for a few seconds, and — if the recognition is confident — their name and reminder appear in a calm panel at the bottom of the window. If the system is unsure, or if the volunteer is not someone it has been prepared to recognise, it says nothing at all. That silence is not a malfunction. It is the central safety idea of the whole project, and this guide will return to it several times.
+> Smaran is a research prototype, not a medical device, and it has not been clinically tested on people with Alzheimer's.
 
-Please do not point the camera at anyone who has not clearly agreed to take part, and please do not try to photograph people in a public place in order to test this. Smaran only ever recognises people who were enrolled on purpose, with consent recorded in the dashboard, and everything in it has been designed around that boundary.
+## Features
 
-## What Smaran is trying to do, in plain language
+- Caregiver dashboard for creating and editing Life Cards
+- Consent records for every enrolled person
+- Camera guidance for taking clear enrolment photos
+- Automatic face enrolment from dashboard photos after consent is granted
+- Three reminder levels:
+  - **Level 1:** name only
+  - **Level 2:** name and relationship
+  - **Level 3:** name, relationship, and memory cue
+- Optional recorded voice greetings
+- Live recognition demo using the dashboard gallery
+- Local storage only — no account, cloud service, or telemetry
 
-The person Smaran is designed around is called the wearer. In a finished product the wearer might one day wear lightweight glasses with a camera in them, but in this prototype the wearer is represented by a laptop with a webcam sitting where a pair of glasses might sit. Smaran’s job is to spare the wearer the effort of remembering, in the middle of a social moment, who the person in front of them is. It does this entirely automatically, because asking somebody who is already struggling to remember to unlock a phone, open an application, search for a name and read a small screen would defeat the purpose.
+## Quick start
 
-Before the wearer ever meets anyone, a caregiver prepares a card for each familiar person. That card is called a Life Card, and writing it well is the most important human part of this project. The card begins with the name the wearer themselves uses for the person, because that is the name that will feel familiar when it appears. It continues with the relationship in the wearer’s own wording, so the card might say “your daughter” rather than the more clinical “daughter”, and it can end with a short, positive, factual memory cue, such as “You enjoy cooking together” or “She loves growing tomatoes”. The caregiver also chooses how much the reminder should reveal, because different people, and different moments, call for different amounts of help. At the gentlest level the reminder shows only the name. At the next level it also shows the relationship. At the fullest level it shows the name, the relationship and the memory cue as well. A family member may additionally record a short voice greeting, such as “Hi Mum, it’s Sarah”, which can be played when that person is recognised, provided the reminder level allows voice. None of these words are invented by the computer. Whatever appears on screen was written, reviewed and approved by a person who knows the wearer, and that is deliberate.
+### Requirements
 
-When the camera window is running and a familiar person sits in front of it, Smaran quietly looks for a face, checks whether the image is clear enough to be worth trusting, and compares that face with the measurements it stored for the enrolled people during preparation. It then hesitates on purpose. It asks whether the same person has stayed recognisable across several successive checks, whether they have remained in view long enough to suggest a real encounter rather than someone passing by, and whether enough time has passed since the last reminder for this person that showing it again would still be welcome rather than nagging. Only when all of those questions are answered well does the reminder appear. If any answer is doubtful, Smaran remains silent, and it never announces the closest guess merely because one guess has to be closest. A wrong name spoken confidently could embarrass the wearer and damage trust in the system, whereas a missed reminder is simply a missed opportunity. Throughout this project, silence is preferred over a confident mistake.
+- Python 3.10+
+- Webcam
+- Microphone (optional, for voice greetings)
+- `ffmpeg` (optional, for converting browser voice recordings)
+- Linux speech package such as `espeak-ng` (optional, for the spoken demo on Arch)
 
-It is worth understanding one distinction here, because the words are often used loosely and Smaran depends on the difference. Finding a face in a picture and recognising whose face it is are two different things. The first step is only about locating a face and drawing a box around it. The second step is about comparing that particular face with the stored measurements of the enrolled people. Much of what looks like hesitation in Smaran — asking for better light, for the person to move a little closer, or for them to hold still — comes from the quality checks that sit between those two steps. A blurry or badly lit face might still be found, but Smaran will decline to act on it until the picture is good enough to trust.
+### One-time setup
 
-## What Smaran deliberately does not do
+From the repository root:
 
-Smaran does not diagnose Alzheimer’s, treat it, slow it down, or restore anyone’s memory, and it should never be described as though it did any of those things. It offers a reminder at the moment a familiar person appears, and nothing more. It does not use a chatbot to invent conversation or to make up memories about people, because an invented detail presented as fact could cause real confusion and distress. It does not identify strangers, search the internet for faces, or keep photographs of people who happen to walk past the camera. It does not record continuous video of the room. It does not need an account, it does not send anything to a server in the cloud, and it does not report usage statistics to anyone. The recognition itself already works without a network connection once the one-time installation is complete, and the dashboard is reachable only from this computer.
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r dashboard/requirements.txt
+.venv/bin/pip install -r face-recognition/requirements.txt
 
-Smaran is also not yet the pair of glasses its name imagines. There is no wearable hardware in this project at present, and no clinical evaluation has been carried out with people living with dementia. Anyone testing the prototype today does so with consenting adult volunteers, in a controlled setting, with the laptop screen standing in for the display a future pair of glasses might use. Saying this clearly is not false modesty. It is part of presenting the idea honestly, and the long project document in this folder discusses the ethical questions — consent, dignity, and the wearer’s right to switch the system off — at greater length than a short guide reasonably can.
+# Arch Linux only:
+sudo pacman -S espeak-ng
+```
 
-## Preparing your computer
+### Run the dashboard
 
-You will need a laptop with a webcam and preferably a microphone, running Linux, with Python 3.10 or a newer version available. A microphone is only necessary if you would like to record a family voice greeting, and a webcam is only necessary once you reach the recognition demonstration, so you can explore the dashboard and read the Life Cards without either. You will also need an internet connection for the first installation, because the software packages and the face model are downloaded once and kept on this computer thereafter. Allow some patience for that first step: the face recognition software is substantial, and on a modest laptop the download and installation can take several minutes. Nothing about that waiting time means anything has gone wrong.
+```bash
+./run.sh
+```
 
-If this is the first time you have run Smaran on this computer, open a terminal window in the top folder of the project — the folder that contains this guide and the `run.sh` file — and create the dedicated Python environment that Smaran uses with `python3 -m venv .venv`. This creates a private toolbox inside the project folder so that Smaran’s particular versions of its libraries do not interfere with anything else on the computer. Then install the dashboard’s requirements with `.venv/bin/pip install -r dashboard/requirements.txt`, and afterwards install the recognition window’s requirements with `.venv/bin/pip install -r face-recognition/requirements.txt`. The second of those commands pins the exact versions the camera window was tested with, so it is worth running it even though the dashboard installation already includes the face software. If you are on Arch Linux and you would like the demonstration to speak its reminders aloud, installing the offline speech program with `sudo pacman -S espeak-ng` will give you a voice, and we recommend it. The program `ffmpeg` is similarly useful, but only for one purpose: if you record a voice greeting in your browser, Smaran needs `ffmpeg` to convert that recording into the standard audio format it stores. If `ffmpeg` is not installed, the dashboard will tell you so at that moment, and uploading an MP3 greeting instead will always work without it.
+Then open:
 
-If the `.venv` folder is already present in your copy of the project, you have completed this preparation already and you should not need to do it again.
+**http://127.0.0.1:5000**
 
-## Starting the dashboard, and what you will see
+Add a person, record consent, and add enrolment photos. When their card says **Ready to recognise**, they are ready for the camera demo below.
 
-When preparation is complete, starting Smaran is a single command. From the top folder of the project, run `./run.sh` and leave the terminal window open while you use Smaran, because the dashboard lives in that window. The terminal will print the local address it is listening on, which is usually http://127.0.0.1:5000, and opening that address in your browser will show you the People page. Please use the address the terminal prints rather than inventing a similar one, and in particular use the `127.0.0.1` form: web browsers allow camera and microphone access on trusted local addresses such as this one, but they may refuse it on other addresses, which would leave the camera features mysteriously unavailable. When you have finished using the dashboard, return to the terminal window and press `Ctrl+C` to stop it. Closing the browser tab alone does not stop the program; it simply stops looking at it.
+See the [dashboard guide](dashboard/README.md) for a full walkthrough.
 
-The first thing you will see is a deliberately quiet page. In the left-hand sidebar there are three destinations — People, Reminders, and Privacy & consent — and there is nothing else to learn in order to find your way around. The People page is where you will spend most of your time, and on a fresh installation it will be empty and will invite you to add the first person. That emptiness is expected and correct: Smaran knows nobody until a caregiver introduces them. The `dashboard/README.md` file in the dashboard folder is a complete, unhurried walkthrough of adding a person, writing their Life Card, recording their consent, taking their enrolment photographs, and — if you wish — recording a voice greeting, so this page will not repeat those instructions. What matters here is only the shape of the whole experience: you prepare everyone familiar in the dashboard first, and the camera window that recognises them comes afterwards.
+## Try face recognition
 
-## Preparing a person so that the camera can recognise them
+After preparing at least one person in the dashboard:
 
-Because the preparation is the part a caregiver actually does, it is worth summarising the journey here in brief, even though the dashboard guide describes every click. You begin by having a proper conversation with the person you intend to enrol. You explain, in ordinary language, that Smaran would store several photographs of them on this one computer, turn those photographs into numerical measurements that only this computer uses to recognise them, and show a short written reminder to the wearer when they appear. You make clear that nothing is uploaded anywhere, that they may withdraw their agreement at any time, and that withdrawing it removes their measurements from the computer. Only when they have happily agreed do you add them in the dashboard, and only then do you tick the two consent boxes that the Consent tab provides — one confirming that the caregiver agrees to the enrolment, and one confirming that the person agrees to have their photographs captured and stored on this device. Both boxes together are what the dashboard means by granted consent, and until both are ticked Smaran will not add anyone to its face model, however many photographs you have taken.
+```bash
+cd face-recognition
+../.venv/bin/python run.py --dashboard --debug
+```
 
-With consent recorded, you add five to ten clear photographs of the person in varied light and from slightly varied angles, either by capturing them with the dashboard camera or by uploading photographs you already have. The dashboard camera helps as you go: while it is on, it watches the person’s face and shows a plain checklist — whether a face is in frame, whether it looks sharp rather than blurry, whether the person is at a sensible distance, and whether the lighting is good enough. When every item on that checklist is satisfied, the box around the face turns green, and that green is the dashboard’s way of promising that a photograph taken at that moment would be accepted. The moment consent is granted and usable photographs exist, Smaran measures those photographs and stores the measurements automatically. There is no separate technical step for a caregiver to remember, and no button that says “embed” to hunt for. You will know it has worked because the person’s card changes its badge to “Ready to recognise”. If instead the badge says “Not in face model yet”, the dashboard’s Photos tab will tell you, photograph by photograph, why a picture could not be used — perhaps it was blurry, perhaps two faces were equally prominent and it was not clear who the photograph was about, or perhaps consent has not yet been completed — and the dashboard guide explains how to remedy each of those situations.
+Sit in front of the webcam and look at the camera for a few seconds. A recognised person’s Life Card appears at the bottom of the window.
 
-## Trying the recognition window
+| Key | Action |
+|---|---|
+| `q` | Quit |
+| `p` | Pause or resume reminders |
 
-Once at least one person shows the “Ready to recognise” badge, you can open the camera window that performs the recognition itself. From the top folder of the project, move into the face-recognition folder with `cd face-recognition` and start the demonstration with `../.venv/bin/python run.py --dashboard --debug`. The `--dashboard` option is the important one in that command, because it tells the window to use the very people you prepared in the dashboard, together with the Life Cards you wrote for them, rather than a separate list that only exists for terminal experiments. The `--debug` option adds a small status panel in the corner of the window, and for a first demonstration we recommend it, because it lets you see what the system is thinking while it decides whether to stay silent. The first time the window opens, it needs to load the face model and may take a little while to appear; that pause is the computer loading its measuring tools into memory, not a sign of failure.
+See the [face-recognition guide](face-recognition/README.md) for details.
 
-When the window appears you will see yourself mirrored, as in a bathroom mirror, and the consenting volunteer can take their place in front of the webcam. They should look towards the camera, sit reasonably close, and stay for a few seconds. Smaran checks the camera view several times a second, and it deliberately waits until the same person has been recognised confidently across several successive checks, and has been in view for at least a short moment, before it acts. When it does act, you will see a translucent panel near the bottom of the window containing the reminder written on that person’s Life Card, you will see their name in a small tag above the box around their face, and, unless you have silenced it, you will hear the reminder spoken or hear their recorded voice greeting. The panel disappears after a short while. Smaran will then wait before reminding you about the same person again, because being told the same thing every few seconds would quickly become more of an irritation than a help. To end the demonstration, click on the camera window so that it has the keyboard’s attention and press `q`. Pressing `p` instead pauses the spoken reminders — the window shows “QUIET MODE” in its corner while it is paused — and pressing `p` again resumes them. Quiet mode is there for moments when spoken reminders would be unwelcome in the room, and it is a good demonstration of how easily the wearer’s peace can be protected.
+## Project layout
 
-Please expect the system to be silent sometimes, and please treat that silence as information rather than as a failure to be argued with. If the volunteer is too far away, is lit from behind, is moving, or is turned away from the camera, Smaran will decline to identify them. If they have not been enrolled, it will decline. If they were enrolled but are currently paused in the dashboard, it will decline. And if the photograph of them is close to a borderline, it will decline. The debug panel helps you understand which of these has happened: it reports whether the current check is recognised, uncertain or unknown, and shows how closely the face matched the closest enrolled person compared with the runner-up. A larger gap between those two numbers is reassuring, whereas a tiny gap means two enrolled people look similar to the system in that light, and silence is the correct response. The face-recognition guide explains those numbers and the reasons for silence in much greater detail, and also describes how the threshold that governs them will eventually be set properly from test photographs.
+| Folder | Purpose |
+|---|---|
+| `dashboard/` | Flask caregiver dashboard |
+| `face-recognition/` | Face detection, matching, enrolment, calibration, and live demo |
+| `data/` | Local database, photos, voice greetings, and face measurements |
+| `Personal_Memory_Cue_Glasses_Master_Context.md` | Full project background and design context |
 
-## Where everything is in this folder
+The `data/` folder contains personal information, is ignored by Git, and should not be shared.
 
-For a viewer trying to understand the shape of the project, the folder contains only a few things that matter. The `dashboard/` folder holds the caregiver website described above, together with its own guide, and if you read only one of the subsidiary guides, that is the one to read. The `face-recognition/` folder holds the recognition engine and the camera demonstration window, together with its guide, and you will rarely need to open it directly except to start the demonstration. The `data/` folder at the top level is where Smaran keeps everything private: the Life Cards and settings in a small local database file, and, for each enrolled person, a folder named after them containing their enrolment photographs, their profile photograph, and any voice greeting. That folder is deliberately excluded from version control and must never be shared, uploaded, or committed anywhere, because it contains photographs of real people alongside the biometric measurements derived from them. Finally, `Personal_Memory_Cue_Glasses_Master_Context.md` is the long background document written earlier in the project, covering the reasoning, the ethics, the hardware assessment of the laptop used for testing, and the original plans. It is valuable context, but it predates parts of the working prototype, so where this guide and that document disagree about what the software does today, this guide and the folder guides describe the present state of the code.
+## How recognition works
 
-The connection between the dashboard and the recognition engine is the part viewers most often ask about, so it is worth stating plainly. The dashboard is where people, consent, photographs and Life Cards live, and it owns the shared `data/` folder. When photographs are added, removed or replaced, or when consent is granted or withdrawn, the dashboard automatically asks the recognition engine to re-measure that person’s photographs, or to remove their measurements entirely if consent has been withdrawn. The recognition window then reads the current state of that shared data, and if you prepare a new person in the dashboard while the window is already open, the window notices within a few seconds and begins recognising them without needing to be restarted. In everyday use, therefore, there is only one list of people to manage, and it is managed in the dashboard.
+1. The camera finds a face.
+2. Smaran checks size, sharpness, and lighting.
+3. It compares the face with enrolled people who gave consent.
+4. It requires a strong match, a clear lead over the runner-up, and several consistent checks.
+5. It shows or speaks the person’s Life Card — or stays silent if unsure.
 
-## Privacy and consent, explained before you enrol anyone
+## Current status
 
-Everything Smaran stores stays on the computer on which it is running. There are no accounts to create, nothing is sent to a cloud service, and the program contains no telemetry reporting on your use of it. The dashboard is served only to this computer’s own local address, and it has no login system, which is why it should be used only on your own machine, for a controlled demonstration, and never exposed to a network or published on the internet. Anyone who can sit down at the running computer during a demonstration can view the prepared photographs and Life Cards, so Smaran should be supervised in exactly the way you would supervise any other collection of family photographs left open on a screen.
+- ✅ Caregiver dashboard
+- ✅ Automatic enrolment from dashboard photos
+- ✅ Live camera quality check while taking enrolment photos
+- ✅ Recognition demo using the dashboard gallery
+- ⏳ Recognition inside the dashboard browser view
+- ⏳ Proper threshold calibration using separate test photos
 
-Consent is not a decorative formality in this project; it is the mechanism that decides whether a person may enter the face model at all. A person’s photographs are measured into the model only while their consent status is recorded as granted, which in the dashboard means that both the caregiver consent box and the photo consent box have been ticked. If consent is withdrawn, declined or simply left pending, Smaran removes that person’s stored measurements automatically, even though their Life Card and photographs remain in the dashboard until a caregiver chooses to delete them. Deleting a person from their Life Card goes further: it removes the Life Card, the stored measurements, the photographs and the voice greeting together, and it cannot be undone, so the dashboard asks you to confirm before it happens. The Privacy & consent page gathers everyone’s consent status in one table, and offers a delete-everything control that removes every person from the computer; the dashboard guide describes both carefully, because their consequences are permanent.
+On the development laptop, the `buffalo_m` model took about **255 ms** to detect and embed a face in a still photo and used about **670 MB** of RAM. The current matching threshold of `0.45` is temporary and still needs proper calibration.
 
-One point deserves emphasis, because it is commonly misunderstood. The measurements Smaran stores instead of using photographs directly — the system calls them embeddings — are still sensitive biometric data. A measurement cannot be turned back into a photograph, but it can still identify a person to this computer, and it must be protected in the same spirit as a photograph would be. That is why consent gates their creation, why withdrawing consent removes them, and why the shared `data/` folder must never leave your control.
+## Privacy and safety
 
-## What works today, and what is still to come
+- Everything stays on this computer.
+- Unknown faces are not identified or stored by the recognition demo.
+- Face measurements are only created after consent is granted.
+- Withdrawing consent removes a person’s measurements.
+- Deleting a person removes their card, photos, recordings, and measurements.
+- Face measurements are sensitive biometric data and should be protected like photos.
 
-The dashboard itself is complete for its intended purpose: a caregiver can add, edit, pause and delete people; write and preview their Life Cards at any of the three cue levels; record consent; capture or upload enrolment photographs with live guidance on framing, sharpness, distance and lighting; choose a profile photograph; and record or upload a short voice greeting. Enrolment into the face model happens automatically from those photographs whenever consent allows it, and the dashboard reports honestly, person by person and photograph by photograph, when someone is ready to be recognised and when they are not. The recognition demonstration described above runs on that same dashboard gallery, reloads itself when the dashboard changes, and applies the conservative rules — confidence, separation from the runner-up, repeated confirmation, a short dwell in view, and a cooldown before repeating itself — that keep it silent when it is unsure.
+## Documentation
 
-A measurement taken on the laptop used during development may help you calibrate your expectations. That machine has an Intel Core i5-6300U processor, and the face model used here, InsightFace’s `buffalo_m` package running on the processor alone, took a median of about 255 milliseconds to find and measure a face in a still photograph — roughly four checks every second — while using around 670 megabytes of memory at its peak. In an early test, enrolment photographs prepared through the dashboard for three people produced fifteen usable measurements, and later photographs of those same people matched their own measurements far more strongly than they matched anyone else’s. Those results are encouraging, but they come from a handful of people photographed in good conditions, and they must not be read as a guarantee of accuracy in everyday rooms with everyday light.
+- [Caregiver dashboard guide](dashboard/README.md)
+- [Face-recognition guide](face-recognition/README.md)
+- [Full project context](Personal_Memory_Cue_Glasses_Master_Context.md)
 
-Two important pieces of work remain unfinished, and a viewer should know about both. The first is that recognition today happens in the separate camera window, not inside the dashboard page itself; bringing the recognised reminder into the browser is planned future work. The second is that the confidence threshold the recognition currently uses, which is set at 0.45 as a placeholder, has not yet been properly calibrated. Setting it correctly requires a set of test photographs that were not used for enrolment, including photographs of at least twenty people who are not enrolled at all, so that the system can be shown how often it would wrongly accept a stranger at each possible threshold. Until that calibration has been done, the demonstration should be treated as a promising prototype rather than as a measured, trustworthy product, and the face-recognition guide explains the calibration procedure and why it matters. Beyond those two items, the longer-term ambition of the project — real glasses, clinical involvement, and evaluation with the people it hopes to help — remains future work, described in the background document.
+## Licence note
 
-## If something goes wrong
-
-Most difficulties a first-time viewer meets are ordinary and are explained in the two folder guides, but a few are worth anticipating here. If the browser page refuses to load, the most likely cause is that the dashboard is not actually running, so return to the terminal window in which you started it and check whether it is still there and what address it printed; if another program is already using that address, the terminal will say so. If the dashboard camera stays dark or the browser refuses access to it, open the camera permission control attached to the browser’s address bar, allow access, and press the Enable camera button again, making sure you opened the `127.0.0.1` address rather than some other one. If a person remains labelled “Not in face model yet” long after their photographs were added, work through the checklist in the dashboard guide in order — consent granted with both boxes ticked, photographs present that the system can actually use, and the face software installed — because the badge is deliberately honest and will not claim readiness it cannot verify. If the recognition window shows a face but stays silent, read its debug panel before changing anything, move closer, brighten the light on the person’s face rather than behind them, and give the system a few seconds of stillness; it is designed to hesitate, and pressing on regardless will only teach you to distrust a caution that exists for the wearer’s sake. If the window produces reminders on screen but no voice, check that quiet mode has not been toggled on with `p`, that the computer’s sound is turned up, and that the offline speech program described above is installed. And if no voice greeting plays for a particular person, remember that greetings belong to the fuller reminder levels, so a person set to the name-only level will correctly be shown without one.
-
-## A note on licensing
-
-The face model at the heart of the recognition engine, InsightFace’s pretrained `buffalo_m` weights, is licensed for non-commercial research use. That is perfectly suited to a prototype and a hackathon demonstration, but anyone taking this idea further must check the current licence terms carefully before any commercial use or distribution of those model files, and must budget for replacing or relicensing the model accordingly.
-
-## Continue reading
-
-The dashboard guide, at [`dashboard/README.md`](dashboard/README.md), is the step-by-step manual for the website you will actually use, and it is the best next page to read if you intend to prepare a person yourself. The face-recognition guide, at [`face-recognition/README.md`](face-recognition/README.md), explains in the same unhurried way how the camera window decides that a face is known, why it stays silent when it is unsure, how to run its speed test and its calibration, and what its settings mean. The long background document, [`Personal_Memory_Cue_Glasses_Master_Context.md`](Personal_Memory_Cue_Glasses_Master_Context.md), contains the original project reasoning, the ethical discussion, the hardware assessment, and the road ahead. Together, those pages should tell you everything a viewer needs to know — what Smaran is, how to try it, what to watch for, and where its honest limits lie.
+InsightFace’s pretrained `buffalo_m` model weights are for non-commercial research use. Check the licence carefully before any commercial use.
