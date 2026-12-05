@@ -1,0 +1,201 @@
+"""Live demo: webcam -> recognise -> Life Card cue. Silent when unsure.
+
+Keys:  q = quit   p = pause / resume reminders (quiet mode)
+"""
+import argparse
+import queue
+import shutil
+import subprocess
+import threading
+import time
+
+import cv2
+
+import common
+
+
+class Speaker(threading.Thread):
+    """Speech runs off the main loop so the camera never freezes."""
+
+    def __init__(self, volume=80):
+        super().__init__(daemon=True)
+        self.q = queue.Queue()
+        self.volume = volume          # espeak amplitude 0-200; kept below default on purpose
+
+    def say(self, text):
+        self.q.put(text)
+
+    def run(self):
+        espeak = shutil.which("espeak-ng") or shutil.which("espeak")
+        engine = None
+        if not espeak:
+            try:
+                import pyttsx3
+                engine = pyttsx3.init()
+                engine.setProperty("rate", 150)
+                engine.setProperty("volume", 0.8)
+            except Exception as e:
+                print("No speech engine, visual cues only:", e)
+        while True:
+            text = self.q.get()
+            try:
+                if espeak:
+                    subprocess.run([espeak, "-s", "150", "-a", str(self.volume), text], check=False)
+                elif engine:
+                    engine.say(text)
+                    engine.runAndWait()
+            except Exception as e:
+                print("speech failed:", e)
+
+
+class Recognizer(threading.Thread):
+    """Always works on the newest frame; the display loop never waits for it."""
+
+    def __init__(self, app, gallery, cfg):
+        super().__init__(daemon=True)
+        self.app, self.gallery, self.cfg = app, gallery, cfg
+        self.lock = threading.Lock()
+        self.frame = None
+        self.result = {"status": "none", "ts": 0}
+        self.seq = 0
+        self.last_ms = 0.0
+        self.halt = threading.Event()
+
+    def submit(self, frame):
+        with self.lock:
+            self.frame = frame
+
+    def process(self, frame):
+        faces = self.app.get(frame)
+        face = common.pick_face(faces, frame.shape)
+        if face is None:
+            return {"status": "none"}
+        bbox = face.bbox.astype(int).tolist()
+        ok, reason = common.quality_check(face, frame, self.cfg)
+        if not ok:
+            return {"status": "uncertain", "bbox": bbox, "reason": reason}
+        m = common.match(face.normed_embedding, self.gallery, self.cfg)
+        return {"status": m.status, "person_id": m.person_id, "bbox": bbox,
+                "best": m.best, "second": m.second}
+
+    def run(self):
+        while not self.halt.is_set():
+            with self.lock:
+                frame, self.frame = self.frame, None
+            if frame is None:
+                time.sleep(0.01)
+                continue
+            t0 = time.perf_counter()
+            try:
+                res = self.process(frame)
+            except Exception as e:                 # on any failure: no identity, ever
+                res = {"status": "error", "reason": str(e)}
+            self.last_ms = (time.perf_counter() - t0) * 1000
+            res["ts"] = time.time()
+            self.result = res
+            self.seq += 1
+            wait = self.cfg["recog_interval_sec"] - (time.perf_counter() - t0)
+            if wait > 0:
+                time.sleep(wait)
+
+
+def draw_cue(frame, text):
+    h, w = frame.shape[:2]
+    words, lines, line = text.split(), [], ""
+    for word in words:
+        if len(line) + len(word) + 1 > 34:
+            lines.append(line)
+            line = word
+        else:
+            line = f"{line} {word}".strip()
+    lines.append(line)
+    bar_h = 20 + 38 * len(lines)
+    cv2.rectangle(frame, (0, h - bar_h), (w, h), (0, 0, 0), -1)
+    for i, ln in enumerate(lines):
+        cv2.putText(frame, ln, (16, h - bar_h + 36 + 38 * i), cv2.FONT_HERSHEY_SIMPLEX,
+                    1.0, (255, 255, 255), 2, cv2.LINE_AA)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--camera", type=int, default=0)
+    ap.add_argument("--no-voice", action="store_true")
+    ap.add_argument("--debug", action="store_true", help="show status and scores")
+    args = ap.parse_args()
+
+    cfg = common.load_config()
+    con = common.connect()
+    people = common.load_people(con)
+    gallery = common.load_gallery(con)
+    if not gallery:
+        raise SystemExit("Nobody enrolled yet. Run enroll.py first.")
+    print(f"{len(gallery)} enrolled | threshold {cfg['match_threshold']} | margin {cfg['margin']}")
+
+    app = common.load_face_app()
+    recognizer = Recognizer(app, gallery, cfg)
+    recognizer.start()
+    speaker = None
+    if not args.no_voice:
+        speaker = Speaker()
+        speaker.start()
+
+    cam = cv2.VideoCapture(args.camera)
+    cam.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+    cam.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+    if not cam.isOpened():
+        raise SystemExit("Could not open camera")
+
+    confirmer = common.Confirmer(cfg)
+    paused, seen_seq = False, 0
+    cue_text, cue_until, cue_pid = "", 0.0, None
+
+    try:
+        while True:
+            ok, frame = cam.read()
+            if not ok:
+                print("Camera read failed")
+                break
+            now = time.time()
+            recognizer.submit(frame)
+            res = recognizer.result
+
+            if recognizer.seq != seen_seq:
+                seen_seq = recognizer.seq
+                pid = confirmer.update(res, now, paused)
+                if pid is not None:
+                    person = people[pid]
+                    cue_text, cue_until, cue_pid = common.build_message(person), now + cfg["show_sec"], pid
+                    print(f"[cue] {cue_text}")
+                    if speaker and person["voice_enabled"]:
+                        speaker.say(cue_text)
+
+            view = frame.copy()
+            fresh = now - res.get("ts", 0) < 1.0 and "bbox" in res
+            if fresh:
+                x1, y1, x2, y2 = res["bbox"]
+                announced = now < cue_until and res.get("person_id") == cue_pid
+                cv2.rectangle(view, (x1, y1), (x2, y2), (0, 200, 0) if announced else (150, 150, 150), 2)
+            if now < cue_until:
+                draw_cue(view, cue_text)
+            if paused:
+                cv2.putText(view, "QUIET MODE", (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 200, 255), 2)
+            if args.debug:
+                dbg = f"{res.get('status')} best={res.get('best', 0):.2f} 2nd={res.get('second', 0):.2f} {recognizer.last_ms:.0f}ms"
+                if res.get("reason"):
+                    dbg += f" ({res['reason']})"
+                cv2.putText(view, dbg, (10, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 0), 1)
+
+            cv2.imshow("Memory Cue Mini", view)
+            key = cv2.waitKey(1) & 0xFF
+            if key == ord("q"):
+                break
+            if key == ord("p"):
+                paused = not paused
+    finally:
+        recognizer.halt.set()
+        cam.release()
+        cv2.destroyAllWindows()
+
+
+if __name__ == "__main__":
+    main()
