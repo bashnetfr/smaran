@@ -12,12 +12,14 @@ locally so a face model can be trained later.
 ## Features
 
 - **People / Life Cards** — add, edit, pause, and delete people.
-- **Camera tab** — a dedicated live camera page using the browser webcam via
-  `getUserMedia` (with permission prompt). Captures are mirrored, written to the
-  local database, and stored under `data/<person name>/photos/`.
-- **Enrolment photos** — capture frames from the camera tab or upload multiple
-  photos, stored in `data/<person name>/photos/` for future model training; pick
-  any photo as the profile picture. Deletions ask via an in-page dialog.
+- **Camera in the profile** — once a person exists, their People page profile
+  includes the live camera (`getUserMedia`, mirrored). There is no standalone
+  camera tab. Captures are written to the local database and stored under
+  `data/<person name>/photos/`.
+- **Enrolment photos** — capture frames from the profile camera or upload
+  multiple photos, stored in `data/<person name>/photos/` for future model
+  training; star any photo to use it as the profile picture. Deletions ask via
+  an in-page dialog.
 - **Profile pictures** — uploads from the Life Card editor are stored under
   `data/<person name>/pfp/`.
 - **Voice greetings** — recorded/uploaded greetings are always saved as `.mp3`

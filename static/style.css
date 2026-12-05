@@ -212,7 +212,7 @@ img { max-width: 100%; }
 }
 .stack { display: flex; flex-direction: column; gap: 20px; }
 .left-col { min-width: 0; }
-.right-col { position: sticky; top: 24px; }
+.right-col { min-width: 0; }
 
 /* --------------------------------------------------------------------------
    Live camera card
@@ -289,7 +289,7 @@ img { max-width: 100%; }
 /* Example-angle tiles on the Camera page */
 .example-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 14px;
 }
 .example-tile { margin: 0; text-align: center; }
@@ -640,6 +640,8 @@ details.extra .extra-body { padding-top: 14px; }
 }
 .empty-state h2 { color: var(--text); margin: 0 0 6px; font-size: 19px; }
 .empty-state p { margin: 0 auto 20px; max-width: 42ch; font-size: 14.5px; }
+.empty-center { max-width: 520px; margin: 10vh auto 0; }
+.camera-status { margin: 0; padding: 0 18px 14px; color: var(--muted); font-size: 12.5px; min-height: 0; }
 
 /* --------------------------------------------------------------------------
    Add person page

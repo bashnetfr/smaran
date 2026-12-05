@@ -7,12 +7,20 @@
     <h1>People</h1>
     <p>Each person has a Life Card. When they are confidently recognised, the wearer sees a calm, familiar reminder.</p>
   </div>
-  <div class="btn-row">
-    <a class="btn btn-secondary" href="{{ url_for('camera') }}">Open camera</a>
-    <a class="btn btn-add" href="{{ url_for('add_person') }}">+ Add a person</a>
-  </div>
+  {% if people %}
+    <div class="btn-row">
+      <a class="btn btn-add" href="{{ url_for('add_person') }}">+ Add a person</a>
+    </div>
+  {% endif %}
 </div>
 
+{% if not people %}
+  <section class="card empty-state empty-center">
+    <h2>No people yet</h2>
+    <p>Add the first person the wearer may meet. You can choose a photo and a cue level, then capture more photos from their profile.</p>
+    <a class="btn btn-add" href="{{ url_for('add_person') }}">+ Add a person</a>
+  </section>
+{% else %}
 <div class="content-grid">
   <!-- Left column: people list -->
   <div class="left-col stack">
@@ -51,12 +59,6 @@
               </svg>
             </a>
           {% endfor %}
-        </div>
-      {% else %}
-        <div class="card empty-state">
-          <h2>No people yet</h2>
-          <p>Add the first person the wearer may meet. You can choose a photo and a cue level.</p>
-          <a class="btn btn-add" href="{{ url_for('add_person') }}">+ Add a person</a>
         </div>
       {% endif %}
     </section>
@@ -218,6 +220,81 @@
         </form>
       </section>
 
+      <section class="camera-card" aria-label="Camera for {{ selected['preferred_name'] }}">
+        <div class="camera-head">
+          <span class="camera-title">Camera — photos for {{ selected['preferred_name'] }}</span>
+          <div class="camera-head-actions">
+            <button class="btn btn-secondary btn-sm" type="button"
+                    data-capture-photo data-person-id="{{ selected['id'] }}">
+              Capture photo
+            </button>
+            <button class="btn btn-secondary btn-sm" type="button" data-camera-start>Enable camera</button>
+            <span class="camera-badge" data-camera-badge>Camera off</span>
+          </div>
+        </div>
+        <div class="camera-view">
+          <video data-webcam autoplay muted playsinline></video>
+        </div>
+        <p class="camera-hint" data-camera-hint aria-live="polite">
+          Camera is off. Click “Enable camera” and allow access when your browser asks.
+        </p>
+        <p class="camera-status" data-capture-status aria-live="polite"></p>
+      </section>
+
+      <section class="card" aria-label="Example photo angles">
+        <h2>Example angles to capture</h2>
+        <p class="card-sub">Aim for a mix like these — a few varied photos work better than many similar ones.</p>
+        <div class="example-grid">
+          <figure class="example-tile">
+            <svg viewBox="0 0 120 96" role="img" aria-label="Straight-on example">
+              <ellipse cx="60" cy="50" rx="28" ry="34" fill="#DDEFEC" stroke="#1F6F6B" stroke-width="2.5"/>
+              <circle cx="48" cy="44" r="3" fill="#1B2B2A"/>
+              <circle cx="72" cy="44" r="3" fill="#1B2B2A"/>
+              <path d="M60 52 v10" stroke="#1F6F6B" stroke-width="2.5" stroke-linecap="round"/>
+              <path d="M50 72 Q60 79 70 72" fill="none" stroke="#1F6F6B" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+            <figcaption><strong>Straight on</strong><span>Face the camera, both eyes visible, head level</span></figcaption>
+          </figure>
+          <figure class="example-tile">
+            <svg viewBox="0 0 120 96" role="img" aria-label="Slightly left example">
+              <path d="M86 12 H66 M71 7 l-6 5 6 5" fill="none" stroke="#B84A35" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <ellipse cx="60" cy="50" rx="28" ry="34" fill="#DDEFEC" stroke="#1F6F6B" stroke-width="2.5"/>
+              <path d="M87 42 q6 8 0 16" fill="none" stroke="#1F6F6B" stroke-width="2.5" stroke-linecap="round"/>
+              <circle cx="47" cy="44" r="3" fill="#1B2B2A"/>
+              <circle cx="64" cy="44" r="3" fill="#1B2B2A"/>
+              <path d="M51 52 v10" stroke="#1F6F6B" stroke-width="2.5" stroke-linecap="round"/>
+              <path d="M41 72 Q51 79 61 72" fill="none" stroke="#1F6F6B" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+            <figcaption><strong>Slightly left</strong><span>Turn the head a little to one side (~30°)</span></figcaption>
+          </figure>
+          <figure class="example-tile">
+            <svg viewBox="0 0 120 96" role="img" aria-label="Slightly right example">
+              <path d="M34 12 H54 M49 7 l6 5 -6 5" fill="none" stroke="#B84A35" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <ellipse cx="60" cy="50" rx="28" ry="34" fill="#DDEFEC" stroke="#1F6F6B" stroke-width="2.5"/>
+              <path d="M33 42 q-6 8 0 16" fill="none" stroke="#1F6F6B" stroke-width="2.5" stroke-linecap="round"/>
+              <circle cx="56" cy="44" r="3" fill="#1B2B2A"/>
+              <circle cx="73" cy="44" r="3" fill="#1B2B2A"/>
+              <path d="M69 52 v10" stroke="#1F6F6B" stroke-width="2.5" stroke-linecap="round"/>
+              <path d="M59 72 Q69 79 79 72" fill="none" stroke="#1F6F6B" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+            <figcaption><strong>Slightly right</strong><span>Turn the other way, still looking at the camera</span></figcaption>
+          </figure>
+          <figure class="example-tile">
+            <svg viewBox="0 0 120 96" role="img" aria-label="Expressions and glasses example">
+              <ellipse cx="60" cy="50" rx="28" ry="34" fill="#DDEFEC" stroke="#1F6F6B" stroke-width="2.5"/>
+              <circle cx="48" cy="44" r="3" fill="#1B2B2A"/>
+              <circle cx="72" cy="44" r="3" fill="#1B2B2A"/>
+              <rect x="38" y="37" width="19" height="14" rx="4" fill="none" stroke="#1F6F6B" stroke-width="2.5"/>
+              <rect x="63" y="37" width="19" height="14" rx="4" fill="none" stroke="#1F6F6B" stroke-width="2.5"/>
+              <path d="M57 42 H63" stroke="#1F6F6B" stroke-width="2.5"/>
+              <path d="M60 56 v7" stroke="#1F6F6B" stroke-width="2.5" stroke-linecap="round"/>
+              <path d="M48 70 Q60 82 72 70" fill="none" stroke="#1F6F6B" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+            <figcaption><strong>Expressions &amp; glasses</strong><span>Smile and neutral looks, with and without glasses</span></figcaption>
+          </figure>
+        </div>
+      </section>
+
       <section class="card" aria-label="Enrolment photos">
         <div class="editor-head">
           <h2>Enrolment photos</h2>
@@ -248,7 +325,7 @@
           {% endfor %}
         </div>
         <p class="thumb-empty" data-gallery-empty {{ 'style=display:none' if enrolment_photos }}>
-          No enrolment photos yet. Use the Camera tab to capture photos or upload below.
+          No enrolment photos yet. Use the camera above to capture photos or upload below.
         </p>
 
         <form class="upload-row" method="post" enctype="multipart/form-data"
@@ -256,7 +333,6 @@
           <input type="file" name="photos" accept="image/png,image/jpeg,image/webp" multiple>
           <button class="btn btn-secondary btn-sm" type="submit">Upload photos</button>
         </form>
-        <p class="hint" data-capture-status aria-live="polite"></p>
       </section>
 
       <section class="card" aria-label="Family voice greeting">
@@ -298,13 +374,8 @@
           </div>
         </details>
       </section>
-    {% else %}
-      <section class="card empty-state">
-        <h2>No Life Card selected</h2>
-        <p>Add a person to create their Life Card and preview the reminder.</p>
-        <a class="btn btn-add" href="{{ url_for('add_person') }}">+ Add a person</a>
-      </section>
     {% endif %}
   </div>
 </div>
+{% endif %}
 {% endblock %}

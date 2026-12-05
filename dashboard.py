@@ -588,27 +588,6 @@ def people():
     )
 
 
-@app.route("/camera")
-def camera():
-    rows = db.list_people()
-    selected_id = request.args.get("person", type=int)
-    selected = next((row for row in rows if row["id"] == selected_id), None)
-    if selected is None and rows:
-        selected = rows[0]
-    if selected is not None:
-        ensure_person_folders(selected)
-    enrolment_photos = existing_enrolment_photos(selected["id"]) if selected else []
-    return render_template(
-        "camera.html",
-        active_page="camera",
-        people=rows,
-        selected=selected,
-        enrolment_photos=enrolment_photos,
-        stats=db.get_stats(),
-        settings=db.get_settings(),
-    )
-
-
 @app.route("/people/new", methods=["GET", "POST"])
 def add_person():
     if request.method == "POST":
@@ -739,11 +718,7 @@ def upload_enrolment_photos(person_id: int):
         flash("That person could not be found.", "error")
         return redirect(url_for("people"))
 
-    destination = (
-        url_for("camera", person=person_id)
-        if request.form.get("next") == "camera"
-        else url_for("people", person=person_id)
-    )
+    destination = url_for("people", person=person_id)
 
     segment = person_folder_segment(person)
     directory = person_subdir(person, "photos")
@@ -807,10 +782,7 @@ def enrolment_photo(photo_id: int):
 
 
 def _photo_action_redirect(person_id: int):
-    """Return to the Camera tab when the action was taken there."""
-    referrer = request.referrer or ""
-    if "/camera" in referrer:
-        return redirect(url_for("camera", person=person_id))
+    """Return to the person's profile on the People page."""
     return redirect(url_for("people", person=person_id))
 
 
