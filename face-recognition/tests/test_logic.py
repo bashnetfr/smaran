@@ -74,6 +74,16 @@ assert common.build_message(p) == "This is Sarah, your daughter."
 p["cue_level"] = 3
 assert common.build_message(p) == "This is Sarah, your daughter. You enjoy cooking together."
 
+# --- cue display lines: name / relationship / memory cue per level
+p = {"name": "Sarah", "relationship": "your daughter", "memory_cue": "You enjoy cooking together.", "cue_level": 1}
+assert common.build_cue_lines(p) == ["Sarah"]
+p["cue_level"] = 2
+assert common.build_cue_lines(p) == ["Sarah", "your daughter"]
+p["cue_level"] = 3
+assert common.build_cue_lines(p) == ["Sarah", "your daughter", "You enjoy cooking together"]
+p["relationship"], p["memory_cue"] = "", ""
+assert common.build_cue_lines(p) == ["Sarah"]
+
 # --- database: store, reload, delete removes everything
 con = common.connect()
 pid = common.add_person(con, "Sarah", "your daughter", "", 2, "Sarah")

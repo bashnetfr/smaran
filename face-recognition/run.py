@@ -169,31 +169,51 @@ def _draw_tag(frame, text, x, y):
                 scale, _WHITE, th, cv2.LINE_AA)
 
 
-def draw_cue(frame, text):
-    """Compact centred cue panel at the bottom (never full-width)."""
-    scale, th, lh, pad_x, pad_y = 0.72, 2, 30, 16, 12
+def draw_cue(frame, cue):
+    """Compact centred cue panel at the bottom (never full-width).
+
+    ``cue`` is a list of display lines (name / relationship / memory cue,
+    from common.build_cue_lines) or a plain string, which is wrapped.
+    The first line is emphasised; later lines wrap at their own size.
+    """
     h, w = frame.shape[:2]
+    pad_x, pad_y = 18, 12
     max_text_w = max(180, min(w - 48, 540) - 2 * pad_x)
-    lines: list[str] = []
-    current = ""
-    for word in text.split():
-        trial = f"{current} {word}".strip()
-        if not current or cv2.getTextSize(trial, _FONT, scale, th)[0][0] <= max_text_w:
-            current = trial
+
+    raw = [cue] if isinstance(cue, str) else list(cue)
+    styled: list[tuple[str, float, int, tuple, int]] = []  # text, scale, th, colour, line_h
+    for index, raw_line in enumerate(raw):
+        if index == 0:
+            scale, th, color, lh = 0.85, 2, _WHITE, 36
+        elif index == 1:
+            scale, th, color, lh = 0.64, 1, _MUTED, 26
         else:
-            lines.append(current)
-            current = word
-    if current:
-        lines.append(current)
-    text_w = max(cv2.getTextSize(line, _FONT, scale, th)[0][0] for line in lines)
+            scale, th, color, lh = 0.64, 1, _WHITE, 26
+        current = ""
+        for word in raw_line.split():
+            trial = f"{current} {word}".strip()
+            if not current or cv2.getTextSize(trial, _FONT, scale, th)[0][0] <= max_text_w:
+                current = trial
+            else:
+                styled.append((current, scale, th, color, lh))
+                current = word
+        if current:
+            styled.append((current, scale, th, color, lh))
+
+    text_w = max(
+        cv2.getTextSize(line, _FONT, scale, th)[0][0]
+        for line, scale, th, _, _ in styled
+    )
     pw = text_w + 2 * pad_x
-    ph = len(lines) * lh + 2 * pad_y - 8
+    ph = sum(lh for *_, lh in styled) + 2 * pad_y - 6
     x1 = (w - pw) // 2
     y2 = h - 14
     _rounded_panel(frame, x1, y2 - ph, x1 + pw, y2, radius=14, alpha=0.85)
-    for i, line in enumerate(lines):
-        cv2.putText(frame, line, (x1 + pad_x, y2 - ph + pad_y + 20 + i * lh), _FONT,
-                    scale, _WHITE, th, cv2.LINE_AA)
+    y = y2 - ph + pad_y
+    for line, scale, th, color, lh in styled:
+        y += lh - 6
+        cv2.putText(frame, line, (x1 + pad_x, y), _FONT, scale, color, th, cv2.LINE_AA)
+        y += 6
 
 
 def main():
@@ -266,7 +286,7 @@ def main():
 
     confirmer = common.Confirmer(cfg)
     paused, seen_seq = False, 0
-    cue_text, cue_until, cue_pid = "", 0.0, None
+    cue_text, cue_lines, cue_until, cue_pid = "", [], 0.0, None
 
     try:
         while True:
@@ -289,6 +309,7 @@ def main():
                 if pid is not None:
                     person = people[pid]
                     cue_text, cue_until, cue_pid = common.build_message(person), now + cfg["show_sec"], pid
+                    cue_lines = common.build_cue_lines(person)
                     print(f"[cue] {cue_text}", flush=True)
                     if speaker is not None and person["voice_enabled"]:
                         clip = person.get("voice_clip")
@@ -310,7 +331,7 @@ def main():
                     if name:
                         _draw_tag(view, name, x1, y1 - 38)
             if now < cue_until:
-                draw_cue(view, cue_text)
+                draw_cue(view, cue_lines or cue_text)
             chip_lines = []
             if paused:
                 chip_lines.append(("QUIET MODE", _AMBER))

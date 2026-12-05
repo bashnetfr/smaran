@@ -274,3 +274,14 @@ def build_message(person):
     if level >= 3 and person.get("memory_cue"):
         msg += f" {person['memory_cue'].rstrip('.')}."
     return msg
+
+
+def build_cue_lines(person):
+    """Display lines for the on-screen cue: name / relationship / memory cue."""
+    level = person["cue_level"]
+    lines = [person["name"].strip()]
+    if level >= 2 and person.get("relationship"):
+        lines.append(person["relationship"].strip().rstrip("."))
+    if level >= 3 and person.get("memory_cue"):
+        lines.append(person["memory_cue"].strip().rstrip("."))
+    return lines
