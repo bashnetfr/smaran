@@ -136,25 +136,6 @@
                 </div>
               </div>
 
-              <div class="form-field">
-                <label for="last_visit_note">Last-visit note <span class="hint">(optional)</span></label>
-                <textarea id="last_visit_note" name="last_visit_note" maxlength="300"
-                          placeholder="She visited recently.">{{ selected['last_visit_note'] or '' }}</textarea>
-              </div>
-
-              <label class="check" for="voice_enabled" style="margin-bottom:14px;">
-                <input type="checkbox" id="voice_enabled" name="voice_enabled" {{ 'checked' if selected['voice_enabled'] }}>
-                <span class="check-text">
-                  <strong>Family voice greeting</strong>
-                  <span>Play a short optional recording after a confident match.</span>
-                </span>
-              </label>
-
-              <div class="form-field">
-                <label for="voice_path">Voice clip path <span class="hint">(optional)</span></label>
-                <input type="text" id="voice_path" name="voice_path" maxlength="255"
-                       value="{{ selected['voice_path'] or '' }}" placeholder="data/{{ selected['preferred_name'] }}/voices/greeting.mp3">
-              </div>
             </div>
           </details>
 
@@ -275,7 +256,7 @@
           {% endfor %}
         </div>
         <p class="thumb-empty" data-gallery-empty {{ 'style=display:none' if enrolment_photos }}>
-          No enrolment photos yet. Use the camera above to capture photos or upload below.
+          No enrolment photos yet. Use the Camera tab to capture photos or upload below.
         </p>
 
         <form class="upload-row" method="post" enctype="multipart/form-data"
@@ -292,6 +273,9 @@
         <p class="card-sub">
           Optional. Record a short greeting such as “Hi Mum, it’s Sarah.” Your browser will ask for
           microphone permission.
+          {% if selected['cue_level'] < 2 %}
+            Voice greetings only play at <strong>cue level 2 or above</strong> — raise the cue level in the Life Card tab first.
+          {% endif %}
         </p>
 
         <audio class="voice-player" controls data-audio-preview
@@ -299,7 +283,7 @@
 
         <div class="btn-row" style="margin-top: 12px;">
           <button class="btn btn-secondary btn-sm" type="button"
-                  data-record-audio data-person-id="{{ selected['id'] }}">● Record</button>
+                  data-record-audio data-person-id="{{ selected['id'] }}" {{ 'disabled' if selected['cue_level'] < 2 }}>● Record</button>
           <button class="btn btn-secondary btn-sm" type="button" data-stop-audio disabled>■ Stop</button>
           {% if selected['voice_path'] %}
             <form method="post" action="{{ url_for('delete_voice', person_id=selected['id']) }}"
@@ -318,7 +302,7 @@
             <form class="upload-row" method="post" enctype="multipart/form-data"
                   action="{{ url_for('upload_voice', person_id=selected['id']) }}">
               <input type="file" name="audio" accept="audio/*">
-              <button class="btn btn-secondary btn-sm" type="submit">Upload audio</button>
+              <button class="btn btn-secondary btn-sm" type="submit" {{ 'disabled' if selected['cue_level'] < 2 }}>Upload audio</button>
             </form>
           </div>
         </details>

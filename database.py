@@ -151,7 +151,11 @@ def _clean_person(data: dict[str, Any]) -> dict[str, Any]:
         cue_level = 1
     cleaned["cue_level"] = min(3, max(1, cue_level))
 
-    cleaned["voice_enabled"] = 1 if cleaned.get("voice_enabled") else 0
+    # Voice greetings only apply at cue level 2 and above, and are enabled
+    # automatically whenever a clip exists (there is no manual toggle).
+    cleaned["voice_enabled"] = (
+        1 if cleaned.get("voice_path") and cleaned["cue_level"] >= 2 else 0
+    )
     cleaned["language"] = (cleaned.get("language") or "English").strip() or "English"
 
     cooldown = cleaned.get("cooldown_override")

@@ -26,7 +26,8 @@ locally so a face model can be trained later.
   `data/<person name>/pfp/`.
 - **Voice greetings** — recorded/uploaded greetings are always saved as `.mp3`
   in `data/<person name>/voices/` (browser recordings are transcoded with
-  `ffmpeg`; uploading an `.mp3` works without it).
+  `ffmpeg`; uploading an `.mp3` works without it). They only apply at cue
+  level 2 or above — enabled automatically when a clip exists at those levels.
 - **Cue levels** — level 1 (name only), level 2 (name + relationship),
   level 3 (name + relationship + memory cue), with a live preview.
 - **Reminders** — default cue level, text size, speech rate, volume, cooldown,

@@ -532,6 +532,12 @@ def _person_form_payload(
         "photo_path": existing_photo,
         "active": request.form.get("active") == "on",
     }
+    # The Life Card form no longer edits the voice clip path: preserve the
+    # stored clip on save instead of erasing it.
+    if "voice_path" not in request.form and person is not None:
+        payload["voice_path"] = (
+            person["voice_path"] if "voice_path" in person.keys() else ""
+        )
 
     upload = request.files.get("photo")
     new_photo = None
@@ -835,6 +841,11 @@ def _person_voice_filename(person) -> str | None:
 
 
 def _replace_voice(person, upload) -> str:
+    if int(person["cue_level"] or 1) < 2:
+        raise ValueError(
+            "Voice greetings are only available at cue level 2 or above. "
+            "Raise the cue level first."
+        )
     segment = person_folder_segment(person)
     directory = person_subdir(person, "voices")
     filename = save_audio(upload, directory)
