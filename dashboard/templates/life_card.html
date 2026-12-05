@@ -243,16 +243,53 @@
         <div class="camera-head">
           <span class="camera-title">Camera — photos for {{ selected['preferred_name'] }}</span>
           <div class="camera-head-actions">
-            <button class="btn btn-secondary btn-sm" type="button"
-                    data-capture-photo data-person-id="{{ selected['id'] }}">
+            <button class="btn btn-secondary btn-sm" type="button" disabled
+                    data-capture-photo data-person-id="{{ selected['id'] }}"
+                    aria-describedby="camera-live-banner">
               Capture photo
             </button>
             <button class="btn btn-secondary btn-sm" type="button" data-camera-start>Enable camera</button>
             <span class="camera-badge" data-camera-badge>Camera off</span>
           </div>
         </div>
-        <div class="camera-view">
+        <div class="camera-view" data-camera-view>
           <video data-webcam autoplay muted playsinline></video>
+          <canvas class="camera-overlay" data-camera-overlay aria-hidden="true"></canvas>
+          <div class="camera-live-banner" id="camera-live-banner"
+               data-live-banner data-state="off" role="status">Live check starts when the camera is on</div>
+        </div>
+        <div class="live-panel">
+          <ul class="live-checklist" data-live-checklist aria-label="Live photo check">
+            <li data-live-check="face" data-state="unknown">
+              <span class="live-check-icon" aria-hidden="true">–</span>
+              <span class="live-check-label">Face in frame</span>
+              <span class="live-check-detail" data-live-detail>Waiting for the camera</span>
+            </li>
+            <li data-live-check="single_main" data-state="unknown">
+              <span class="live-check-icon" aria-hidden="true">–</span>
+              <span class="live-check-label">One main face</span>
+              <span class="live-check-detail" data-live-detail>Waiting for the camera</span>
+            </li>
+            <li data-live-check="sharpness" data-state="unknown">
+              <span class="live-check-icon" aria-hidden="true">–</span>
+              <span class="live-check-label">Sharp, not blurry</span>
+              <span class="live-check-detail" data-live-detail>Waiting for the camera</span>
+            </li>
+            <li data-live-check="distance" data-state="unknown">
+              <span class="live-check-icon" aria-hidden="true">–</span>
+              <span class="live-check-label">Right distance</span>
+              <span class="live-check-detail" data-live-detail>Waiting for the camera</span>
+            </li>
+            <li data-live-check="lighting" data-state="unknown">
+              <span class="live-check-icon" aria-hidden="true">–</span>
+              <span class="live-check-label">Lighting</span>
+              <span class="live-check-detail" data-live-detail>Waiting for the camera</span>
+            </li>
+          </ul>
+          <button class="btn btn-ghost btn-sm live-anyway" type="button"
+                  data-capture-anyway data-person-id="{{ selected['id'] }}" hidden>
+            Capture anyway
+          </button>
         </div>
         <p class="camera-hint" data-camera-hint aria-live="polite">
           Camera is off. Click “Enable camera” and allow access when your browser asks.

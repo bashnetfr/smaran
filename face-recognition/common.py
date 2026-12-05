@@ -210,24 +210,84 @@ def pick_face(faces, frame_shape):
     return max(faces, key=score)
 
 
-def quality_check(face, frame, cfg):
-    """(ok, reason). Poor quality means 'uncertain', never a guess."""
+def quality_metrics(face, frame, cfg):
+    """Measured quality of one detected face, against the cfg thresholds.
+
+    Single source of truth for the enrolment gate: ``quality_check`` below
+    (used by the dashboard bridge) and the live camera check
+    (``live_analyzer``) both derive their verdicts from these numbers, so a
+    frame shown green in the dashboard is a frame the bridge will accept.
+
+    Returns a dict: box (clamped to the frame), raw_box, clipped (the raw
+    box extended past a frame edge, so the face is cut off), face_px (the
+    smaller of width/height), det_score, blur (Laplacian variance of the
+    112x112 grayscale crop), brightness (mean of that crop), issues (every
+    failing check, as codes in the same priority order quality_check has
+    always used: too_small, low_det_score, blurry, too_dark/too_bright)
+    and ok (no issues).
+    """
     import cv2
 
     h, w = frame.shape[:2]
+    raw_box = [float(v) for v in face.bbox]
     x1, y1, x2, y2 = [int(v) for v in face.bbox]
     x1, y1, x2, y2 = max(x1, 0), max(y1, 0), min(x2, w), min(y2, h)
-    if min(x2 - x1, y2 - y1) < cfg["min_face_px"]:
-        return False, "too small / far"
-    if float(face.det_score) < cfg["min_det_score"]:
-        return False, "low detector score"
-    gray = cv2.cvtColor(frame[y1:y2, x1:x2], cv2.COLOR_BGR2GRAY)
-    gray = cv2.resize(gray, (112, 112))
-    if cv2.Laplacian(gray, cv2.CV_64F).var() < cfg["min_blur"]:
-        return False, "blurry"
-    if not 40 <= gray.mean() <= 220:
-        return False, "bad lighting"
-    return True, "ok"
+    # Only a box that extends *past* the frame means part of the face is
+    # cut off; a box ending exactly at the edge can still be a full face.
+    clipped = raw_box[0] < 0 or raw_box[1] < 0 or raw_box[2] > w or raw_box[3] > h
+
+    crop = frame[y1:y2, x1:x2]
+    if crop.size and crop.shape[0] > 0 and crop.shape[1] > 0:
+        gray = crop if crop.ndim == 2 else cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+        gray = cv2.resize(gray, (112, 112))
+        blur = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+        brightness = float(gray.mean())
+    else:
+        blur, brightness = 0.0, 0.0
+
+    face_px = min(max(x2 - x1, 0), max(y2 - y1, 0))
+    det_score = float(face.det_score)
+    issues = []
+    if face_px < cfg["min_face_px"]:
+        issues.append("too_small")
+    if det_score < cfg["min_det_score"]:
+        issues.append("low_det_score")
+    if blur < cfg["min_blur"]:
+        issues.append("blurry")
+    if brightness < 40:
+        issues.append("too_dark")
+    elif brightness > 220:
+        issues.append("too_bright")
+    return {
+        "box": [x1, y1, x2, y2],
+        "raw_box": raw_box,
+        "clipped": clipped,
+        "face_px": face_px,
+        "det_score": det_score,
+        "blur": blur,
+        "brightness": brightness,
+        "issues": issues,
+        "ok": not issues,
+    }
+
+
+# Legacy bridge wording for each issue code (kept stable: these strings are
+# shown to caregivers as the reason a photo was skipped).
+_QUALITY_REASONS = {
+    "too_small": "too small / far",
+    "low_det_score": "low detector score",
+    "blurry": "blurry",
+    "too_dark": "bad lighting",
+    "too_bright": "bad lighting",
+}
+
+
+def quality_check(face, frame, cfg):
+    """(ok, reason). Poor quality means 'uncertain', never a guess."""
+    metrics = quality_metrics(face, frame, cfg)
+    if metrics["ok"]:
+        return True, "ok"
+    return False, _QUALITY_REASONS[metrics["issues"][0]]
 
 
 def _flatten_model_dir():
@@ -244,14 +304,14 @@ def _flatten_model_dir():
     return True
 
 
-def load_face_app():
+def load_face_app(allowed_modules=("detection", "recognition")):
     from insightface.app import FaceAnalysis
 
     def build():
         return FaceAnalysis(
             name=MODEL_NAME,
             providers=["CPUExecutionProvider"],
-            allowed_modules=["detection", "recognition"],
+            allowed_modules=list(allowed_modules),
         )
 
     try:

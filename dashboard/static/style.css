@@ -322,6 +322,70 @@ details.extra > summary:focus-visible { outline-color: rgba(31, 111, 107, 0.45);
   /* Mirror the live view like a selfie camera; captures are mirrored to match. */
   transform: scaleX(-1);
 }
+/* Live face boxes drawn from /camera/analyze verdicts, aligned over the
+   (mirrored, object-fit: cover) video by JS. */
+.camera-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.camera-live-banner {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  max-width: calc(100% - 24px);
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: rgba(9, 24, 23, 0.78);
+  color: #d9e6e2;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.camera-live-banner[data-state="ready"] { background: var(--success); color: #fff; }
+.camera-live-banner[data-state="warn"] { background: #8a5a00; color: #fff; }
+.camera-live-banner[data-state="starting"] { color: var(--live-highlight); }
+
+/* Live quality checklist under the video */
+.live-panel { padding: 6px 18px 0; }
+.live-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 6px 16px;
+}
+.live-checklist li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+}
+.live-check-icon {
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #e9efee;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  transform: translateY(4px);
+}
+.live-checklist li[data-state="pass"] .live-check-icon { background: var(--success); color: #fff; }
+.live-checklist li[data-state="fail"] .live-check-icon { background: #b7791f; color: #fff; }
+.live-check-label { font-weight: 600; }
+.live-check-detail { color: var(--muted); overflow-wrap: anywhere; }
+.live-checklist li[data-state="pass"] .live-check-detail { color: var(--success); }
+.live-checklist li[data-state="fail"] .live-check-detail { color: #8a5a00; }
+.live-anyway { margin-top: 4px; padding-left: 0; }
+.btn[disabled] { opacity: 0.55; cursor: not-allowed; }
 
 .camera-hint {
   margin: 0;

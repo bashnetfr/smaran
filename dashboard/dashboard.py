@@ -1,17 +1,3 @@
-"""Caregiver dashboard for Smaran.
-
-A local-only Flask website for managing Life Cards, reminder settings, consent,
-and profile photos. When consent is granted, enrolment photos are embedded
-automatically (via face-recognition/dashboard_bridge.py run as a subprocess —
-see face_embedding.py), so adding a person here is all it takes to enrol them
-in the face model. Live recognition itself runs in face-recognition/run.py.
-
-Run with:
-    .venv/bin/python dashboard.py     (or: .venv/bin/python main.py)
-
-Then open http://127.0.0.1:5000
-"""
-
 from __future__ import annotations
 
 import html
@@ -45,6 +31,7 @@ from werkzeug.utils import secure_filename
 
 import database as db
 import face_embedding
+import live_check
 
 _HERE = Path(__file__).resolve().parent
 # Repo root when running from dashboard/; data/ is shared at the root.
@@ -62,7 +49,9 @@ ALLOWED_AUDIO_EXTENSIONS = {"webm", "ogg", "oga", "wav", "mp3", "m4a", "mp4", "a
 CAMERA_INDEX = int(os.environ.get("CAMERA_INDEX", "0"))
 
 app = Flask(__name__)
-app.config["SECRET_KEY"] = os.environ.get("DASHBOARD_SECRET", "local-dev-only-change-me")
+app.config["SECRET_KEY"] = os.environ.get(
+    "DASHBOARD_SECRET", "local-dev-only-change-me"
+)
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024  # 16 MB uploads
 
 LANGUAGES = ["English", "Spanish", "French", "German", "Arabic", "Mandarin", "Hindi"]
@@ -83,6 +72,7 @@ CONSENT_STATUSES = ["pending", "granted", "declined", "withdrawn"]
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def person_photo_filename(person) -> str | None:
     value = person["photo_path"] if "photo_path" in person.keys() else None
     return value or None
@@ -98,7 +88,9 @@ def avatar_svg(name: str) -> str:
 </svg>"""
 
 
-def _save_upload(upload, directory: Path, allowed: set[str], error_message: str) -> str | None:
+def _save_upload(
+    upload, directory: Path, allowed: set[str], error_message: str
+) -> str | None:
     if upload is None or not upload.filename:
         return None
     filename = secure_filename(upload.filename)
@@ -128,8 +120,14 @@ def _transcode_to_mp3(source: Path, destination: Path) -> bool:
     try:
         result = subprocess.run(
             [
-                ffmpeg, "-y", "-i", str(source),
-                "-codec:a", "libmp3lame", "-b:a", "128k",
+                ffmpeg,
+                "-y",
+                "-i",
+                str(source),
+                "-codec:a",
+                "libmp3lame",
+                "-b:a",
+                "128k",
                 str(destination),
             ],
             capture_output=True,
@@ -138,7 +136,11 @@ def _transcode_to_mp3(source: Path, destination: Path) -> bool:
         )
     except (OSError, subprocess.SubprocessError):
         return False
-    return result.returncode == 0 and destination.is_file() and destination.stat().st_size > 0
+    return (
+        result.returncode == 0
+        and destination.is_file()
+        and destination.stat().st_size > 0
+    )
 
 
 def save_audio(upload, directory: Path = VOICE_DIR) -> str:
@@ -194,7 +196,9 @@ RESERVED_DATA_NAMES = {"photos", "enrolment", "voices"}
 def _sanitize_person_folder(name: str | None, person_id: int | None = None) -> str:
     """Folder segment for a preferred name, kept readable and path-safe."""
     raw = (name or "").strip().replace("\\", "/")
-    parts = [part.strip() for part in raw.split("/") if part.strip() not in ("", ".", "..")]
+    parts = [
+        part.strip() for part in raw.split("/") if part.strip() not in ("", ".", "..")
+    ]
     raw = "-".join(parts)
     raw = "".join(character for character in raw if ord(character) >= 32).strip()
     raw = raw.strip(" .")
@@ -252,7 +256,9 @@ def unique_person_folder(
             existing = DATA_DIR / candidate
             # An existing folder with files belongs to somebody else; an
             # empty one (e.g. just created for this person) may be adopted.
-            if existing.is_dir() and any(path.is_file() for path in existing.rglob("*")):
+            if existing.is_dir() and any(
+                path.is_file() for path in existing.rglob("*")
+            ):
                 return False
             if existing.exists() and not existing.is_dir():
                 return False
@@ -306,11 +312,15 @@ def _data_candidates(
     basename = relative.rsplit("/", 1)[-1]
     candidates = [DATA_DIR / relative]
     if person is not None and subfolder:
-        candidates.append(DATA_DIR / person_folder_segment(person) / subfolder / basename)
+        candidates.append(
+            DATA_DIR / person_folder_segment(person) / subfolder / basename
+        )
     if person is not None:
         candidates.append(DATA_DIR / person_folder_segment(person) / basename)
     if "/" not in relative:
-        candidates.extend([ENROLMENT_DIR / relative, PHOTO_DIR / relative, VOICE_DIR / relative])
+        candidates.extend(
+            [ENROLMENT_DIR / relative, PHOTO_DIR / relative, VOICE_DIR / relative]
+        )
     unique: list[Path] = []
     for candidate in candidates:
         if candidate not in unique:
@@ -410,7 +420,9 @@ def _migrate_legacy_layout() -> None:
         )
         mapping: dict[str, str] = {}
 
-        def _categorize(stored: str, subfolder: str, legacy_dirs: tuple[Path, ...]) -> str:
+        def _categorize(
+            stored: str, subfolder: str, legacy_dirs: tuple[Path, ...]
+        ) -> str:
             """Move one stored file into its categorized subfolder; return new path."""
             basename = stored.rsplit("/", 1)[-1]
             new_relative = f"{segment}/{subfolder}/{basename}"
@@ -431,7 +443,9 @@ def _migrate_legacy_layout() -> None:
             return new_relative
 
         for enrolment in db.list_enrolment_photos(person["id"]):
-            new_relative = _categorize(enrolment["filename"], "photos", (ENROLMENT_DIR,))
+            new_relative = _categorize(
+                enrolment["filename"], "photos", (ENROLMENT_DIR,)
+            )
             if new_relative != enrolment["filename"]:
                 db.update_enrolment_photo_filename(enrolment["id"], new_relative)
             mapping[enrolment["filename"]] = new_relative
@@ -439,7 +453,9 @@ def _migrate_legacy_layout() -> None:
 
         photo = person_photo_filename(person)
         if photo:
-            new_photo = mapping.get(photo) or _categorize(photo, "pfp", (PHOTO_DIR, ENROLMENT_DIR))
+            new_photo = mapping.get(photo) or _categorize(
+                photo, "pfp", (PHOTO_DIR, ENROLMENT_DIR)
+            )
             if new_photo != photo:
                 db.set_person_photo(person["id"], new_photo)
 
@@ -457,7 +473,9 @@ def _migrate_legacy_layout() -> None:
                         new_voice = f"{segment}/voices/{stem}.mp3"
             if new_voice != voice:
                 db.set_person_voice(
-                    person["id"], new_voice, bool(fresh["voice_enabled"]) if fresh else False
+                    person["id"],
+                    new_voice,
+                    bool(fresh["voice_enabled"]) if fresh else False,
                 )
 
 
@@ -487,19 +505,19 @@ def rename_person_folder(old_person, new_name: str) -> None:
     prefix = old_segment + "/"
     photo = person_photo_filename(current)
     if photo and photo.startswith(prefix):
-        db.set_person_photo(person_id, new_segment + photo[len(old_segment):])
+        db.set_person_photo(person_id, new_segment + photo[len(old_segment) :])
     voice = _person_voice_filename(current)
     if voice and voice.startswith(prefix):
         db.set_person_voice(
             person_id,
-            new_segment + voice[len(old_segment):],
+            new_segment + voice[len(old_segment) :],
             bool(current["voice_enabled"]),
         )
     for enrolment in db.list_enrolment_photos(person_id):
         filename = enrolment["filename"]
         if filename.startswith(prefix):
             db.update_enrolment_photo_filename(
-                enrolment["id"], new_segment + filename[len(old_segment):]
+                enrolment["id"], new_segment + filename[len(old_segment) :]
             )
 
 
@@ -508,13 +526,13 @@ def _flash_recognition(status: dict) -> None:
     if not status or status.get("state") == "missing":
         return
     state = status.get("state")
-    message = status.get("message") or face_embedding.message_for_state(state or "not_enrolled")
+    message = status.get("message") or face_embedding.message_for_state(
+        state or "not_enrolled"
+    )
     category = (
         "success"
         if state == "ready"
-        else "error"
-        if state in ("failed", "no_usable_faces")
-        else "info"
+        else "error" if state in ("failed", "no_usable_faces") else "info"
     )
     flash(message, category)
 
@@ -609,6 +627,7 @@ def _person_form_payload(
 # ---------------------------------------------------------------------------
 # Pages
 # ---------------------------------------------------------------------------
+
 
 @app.route("/")
 def index():
@@ -778,7 +797,8 @@ def toggle_person(person_id: int):
     else:
         db.set_person_active(person_id, not bool(person["active"]))
         flash(
-            f"{person['preferred_name']} " + ("paused." if person["active"] else "resumed."),
+            f"{person['preferred_name']} "
+            + ("paused." if person["active"] else "resumed."),
             "success",
         )
         # Resuming someone who was never embedded (e.g. photos added while
@@ -839,6 +859,7 @@ def avatar(name: str):
 # Enrolment photos (kept locally for future face-model training)
 # ---------------------------------------------------------------------------
 
+
 def _store_enrolment_photo(person_id: int, upload) -> int | None:
     person = db.get_person(person_id)
     if person is None:
@@ -890,7 +911,9 @@ def upload_enrolment_photos(person_id: int):
             upload_succeeded = True
             # Enrolment uploads never change the profile picture; that is set
             # only via the Life Card editor upload or the gallery star (★).
-            flash(f"{len(saved)} photo(s) uploaded to data/{segment}/photos/.", "success")
+            flash(
+                f"{len(saved)} photo(s) uploaded to data/{segment}/photos/.", "success"
+            )
             # Automatic enrolment: usable photos join the face model now
             # (when consent is granted); unusable ones are reported.
             _embed_and_flash(person_id)
@@ -920,6 +943,22 @@ def capture_enrolment_photo(person_id: int):
     # burst of captures triggers one bridge run, not one per photo; the
     # page polls /recognition for the outcome.
     recognition = face_embedding.request_embedding(person_id)
+    # Instant verdict on the frame just saved, from the same quality gate
+    # the bridge uses, so the page can say right away whether this capture
+    # should enrol (the background embedding above remains the final word).
+    quality = None
+    saved = _resolve_data_path(filename, person, "photos")
+    if saved is not None:
+        try:
+            result = live_check.analyze(saved.read_bytes())
+        except OSError:
+            result = None
+        if result is not None and result.get("ok"):
+            quality = {
+                "ready": bool(result.get("ready")),
+                "face_count": result.get("face_count"),
+                "issues": [issue.get("message") for issue in result.get("issues", [])],
+            }
     return jsonify(
         ok=True,
         id=photo_id,
@@ -927,6 +966,7 @@ def capture_enrolment_photo(person_id: int):
         path=f"data/{filename}",
         count=len(existing_enrolment_photos(person_id)),
         recognition=recognition,
+        quality=quality,
     )
 
 
@@ -993,6 +1033,7 @@ def set_primary_photo(person_id: int, photo_id: int):
 # Voice greeting
 # ---------------------------------------------------------------------------
 
+
 def _person_voice_filename(person) -> str | None:
     value = person["voice_path"] if "voice_path" in person.keys() else None
     return value or None
@@ -1023,7 +1064,9 @@ def capture_voice(person_id: int):
         filename = _replace_voice(person, request.files.get("audio"))
     except ValueError as error:
         return jsonify(ok=False, error=str(error)), 400
-    return jsonify(ok=True, url=url_for("voice", person_id=person_id), filename=filename)
+    return jsonify(
+        ok=True, url=url_for("voice", person_id=person_id), filename=filename
+    )
 
 
 @app.route("/people/<int:person_id>/voice/upload", methods=["POST"])
@@ -1065,17 +1108,23 @@ def voice(person_id: int):
     if target is None:
         abort(404)
     extension = filename.rsplit(".", 1)[-1].lower()
-    mimetype = {
-        "webm": "audio/webm",
-        "ogg": "audio/ogg",
-        "oga": "audio/ogg",
-        "wav": "audio/wav",
-        "mp3": "audio/mpeg",
-        "m4a": "audio/mp4",
-        "mp4": "audio/mp4",
-        "aac": "audio/aac",
-    }.get(extension) or mimetypes.guess_type(filename)[0] or "application/octet-stream"
-    return send_from_directory(target.parent, target.name, mimetype=mimetype, max_age=0, conditional=True)
+    mimetype = (
+        {
+            "webm": "audio/webm",
+            "ogg": "audio/ogg",
+            "oga": "audio/ogg",
+            "wav": "audio/wav",
+            "mp3": "audio/mpeg",
+            "m4a": "audio/mp4",
+            "mp4": "audio/mp4",
+            "aac": "audio/aac",
+        }.get(extension)
+        or mimetypes.guess_type(filename)[0]
+        or "application/octet-stream"
+    )
+    return send_from_directory(
+        target.parent, target.name, mimetype=mimetype, max_age=0, conditional=True
+    )
 
 
 @app.route("/reminders", methods=["GET", "POST"])
@@ -1121,7 +1170,10 @@ def delete_all():
     for filename in photos:
         remove_photo(filename)
     face_embedding.clear_all_statuses()
-    flash("All enrolled people, photos, voice greetings, and face-model embeddings were deleted.", "success")
+    flash(
+        "All enrolled people, photos, voice greetings, and face-model embeddings were deleted.",
+        "success",
+    )
     return redirect(url_for("privacy"))
 
 
@@ -1155,13 +1207,67 @@ def camera_status():
     return {"available": camera_available(), "index": CAMERA_INDEX}
 
 
+@app.route("/camera/analyze", methods=["POST"])
+def camera_analyze():
+    """Live enrolment-quality verdict for one browser camera frame.
+
+    The page sends throttled JPEG frames (field name ``frame``) while the
+    camera is on; the persistent worker in live_check.py answers with face
+    boxes plus every reason the frame would be rejected for enrolment, so
+    the caregiver can fix framing *before* capturing. Frames are checked
+    in memory only and never stored. When the worker is still starting
+    (or unavailable), this returns 503 with ``starting``/``error`` so the
+    page can show that and keep capture usable.
+    """
+    upload = request.files.get("frame")
+    if upload is None:
+        return jsonify(ok=False, available=False, error="No frame was received."), 400
+    image = upload.read()
+    if not image:
+        return jsonify(ok=False, available=False, error="No frame was received."), 400
+    if len(image) > 3 * 1024 * 1024:
+        return jsonify(ok=False, available=False, error="Frame is too large."), 413
+
+    result = live_check.analyze(image)
+    if result is None:
+        state = live_check.status()
+        return (
+            jsonify(
+                ok=False,
+                available=False,
+                starting=bool(state.get("starting")),
+                error=state.get("error"),
+            ),
+            503,
+        )
+    if not result.get("ok"):
+        return (
+            jsonify(
+                ok=False,
+                available=True,
+                error=result.get("error") or "Frame could not be checked.",
+            ),
+            400,
+        )
+    return jsonify(available=True, **result)
+
+
 def _placeholder_frame(message: str = "Camera unavailable") -> bytes:
     import cv2
     import numpy as np
 
     frame = np.zeros((360, 640, 3), dtype=np.uint8)
     frame[:] = (47, 48, 23)  # dark teal (BGR)
-    cv2.putText(frame, message, (40, 170), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (197, 209, 79), 2, cv2.LINE_AA)
+    cv2.putText(
+        frame,
+        message,
+        (40, 170),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        1.0,
+        (197, 209, 79),
+        2,
+        cv2.LINE_AA,
+    )
     cv2.putText(
         frame,
         "Connect a webcam to see the live view",
@@ -1195,7 +1301,9 @@ def _jpeg_frames():
             if not ok:
                 time.sleep(0.2)
                 continue
-            ok, buffer = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 80])
+            ok, buffer = cv2.imencode(
+                ".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 80]
+            )
             if ok:
                 yield (
                     b"--frame\r\nContent-Type: image/jpeg\r\n\r\n"
@@ -1228,7 +1336,9 @@ def main() -> None:
     except Exception:
         queued = []
     if queued:
-        print(f"  Face model: embedding {len(queued)} existing person(s) in the background.")
+        print(
+            f"  Face model: embedding {len(queued)} existing person(s) in the background."
+        )
     host = os.environ.get("DASHBOARD_HOST", "127.0.0.1")
     port = int(os.environ.get("DASHBOARD_PORT", "5000"))
     debug = os.environ.get("DASHBOARD_DEBUG", "0") == "1"

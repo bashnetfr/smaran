@@ -1,31 +1,3 @@
-"""Feed dashboard enrolment photos into face recognition.
-
-Reads every enrolment photo recorded by the caregiver dashboard
-(``data/<person>/photos/`` in the shared root ``data/`` folder, plus the
-profile photo in ``data/<person>/pfp/`` when it is a different file), runs
-the InsightFace model through the same quality gate as the live engine, and
-stores the resulting embeddings in the dashboard database (``embeddings``
-table, model ``buffalo_m``).
-
-The dashboard runs this automatically (via ``dashboard/face_embedding.py``)
-whenever photos are added/removed or consent is granted, so caregivers never
-need to invoke it by hand. It remains available for manual re-enrolment /
-backfill of pre-existing people:
-
-    # from the repo root
-    .venv/bin/python face-recognition/dashboard_bridge.py
-    .venv/bin/python face-recognition/dashboard_bridge.py --person-id 42
-    .venv/bin/python face-recognition/dashboard_bridge.py --person-id 42 --json
-
-Semantics per person are a *sync* of the current photos: embeddings are
-replaced with fresh ones from the usable photos, so deleting a photo also
-deletes its embedding. Consent is enforced — a person whose consent is not
-"granted" gets no embeddings (any existing ones are removed).
-
-Also importable: ``load_dashboard_gallery()`` returns
-{dashboard_person_id: (n, 512) array} for the live engine (run.py
---dashboard), and ``embed_person()`` enrols one dashboard person dict.
-"""
 import argparse
 import json
 import os
@@ -39,10 +11,9 @@ DASHBOARD_DIR = REPO_ROOT / "dashboard"
 sys.path.insert(0, str(FACE_DIR))
 sys.path.insert(0, str(DASHBOARD_DIR))
 
+import common  # noqa: E402
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
-
-import common  # noqa: E402
 
 
 def _dashdb():
@@ -238,7 +209,9 @@ def describe_result(result: dict) -> list[str]:
         lines = [f"{name}: no enrolment or profile photos yet"]
         if result.get("removed"):
             lines.append(f"  removed {result['removed']} existing embedding(s)")
-    lines += [f"  skipped {s['file']}: {s['reason']}" for s in result.get("skipped", [])]
+    lines += [
+        f"  skipped {s['file']}: {s['reason']}" for s in result.get("skipped", [])
+    ]
     return lines
 
 
@@ -301,7 +274,12 @@ def main(argv=None) -> int:
     except Exception as error:  # missing insightface/onnxruntime or model
         message = f"Could not load the face model ({error})."
         emit(
-            {"results": [], "error": message, "hint": "install face-recognition/requirements.txt", "gallery": {}},
+            {
+                "results": [],
+                "error": message,
+                "hint": "install face-recognition/requirements.txt",
+                "gallery": {},
+            },
             [
                 message,
                 "Install the engine dependencies first:",

@@ -1,10 +1,3 @@
-"""Re-launch scripts with the project virtualenv when needed.
-
-The system Python usually does not have Flask installed. Running
-``python main.py`` (or ``python dashboard.py``) should still work, so this
-module re-executes the script with ``.venv/bin/python`` when Flask is missing.
-"""
-
 from __future__ import annotations
 
 import os
@@ -14,7 +7,9 @@ from pathlib import Path
 _HERE = Path(__file__).resolve().parent
 # The dashboard lives in dashboard/ inside the repo; the venv is at the root.
 BASE_DIR = _HERE.parent if _HERE.name == "dashboard" else _HERE
-VENV_PYTHON = BASE_DIR / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+VENV_PYTHON = (
+    BASE_DIR / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+)
 
 
 def _in_project_venv() -> bool:

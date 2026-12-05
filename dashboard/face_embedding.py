@@ -1,27 +1,3 @@
-"""Automatic face-model enrolment for the caregiver dashboard.
-
-The dashboard process itself never imports InsightFace/OpenCV for
-recognition. Instead, whenever enrolment photos change (or consent is
-granted), it runs ``face-recognition/dashboard_bridge.py`` as a subprocess
-with the Python that has the face-recognition dependencies installed.
-That keeps the dashboard usable on its own (embedding failures degrade to
-a clear message) and lets the two existing virtualenvs keep working.
-
-Usage from dashboard routes:
-- ``embed_now(person_id)`` — synchronous, for form posts (upload, consent,
-  profile-photo changes, photo deletion), so the flash message can report
-  the real result.
-- ``request_embedding(person_id)`` — queued on a coalescing background
-  worker, for the camera-capture endpoint, so capturing a burst of photos
-  triggers one bridge run instead of one per photo.
-- ``queue_missing_embeddings()`` — at startup, enrols anyone who already
-  has photos + consent but no embeddings (backfill for people added
-  before this automation existed).
-
-Consent gate: embeddings are only created while ``consent_status`` is
-``granted``. Revoking consent deletes the person's embeddings.
-"""
-
 from __future__ import annotations
 
 import json
@@ -53,7 +29,11 @@ def _venv_python(base: Path) -> Path:
 def _python_candidates() -> list[Path]:
     seen: list[Path] = []
     for candidate in (
-        Path(os.environ["SMARAN_FACE_PYTHON"]) if os.environ.get("SMARAN_FACE_PYTHON") else None,
+        (
+            Path(os.environ["SMARAN_FACE_PYTHON"])
+            if os.environ.get("SMARAN_FACE_PYTHON")
+            else None
+        ),
         _venv_python(FACE_DIR),
         _venv_python(BASE_DIR),
         Path(sys.executable),
@@ -171,11 +151,14 @@ def run_bridge(person_ids: list[int] | None = None) -> BridgeResult:
                 error="Face model took too long to analyse the photos and was stopped.",
             )
         except OSError as error:
-            return BridgeResult(ok=False, error=f"Could not start the face model ({error}).")
+            return BridgeResult(
+                ok=False, error=f"Could not start the face model ({error})."
+            )
         payload = _parse_bridge_json(proc.stdout)
         results = payload.get("results", []) if payload else []
         error = (payload.get("error") if payload else None) or (
-            None if returncode_ok(proc.returncode, results)
+            None
+            if returncode_ok(proc.returncode, results)
             else (proc.stderr.strip().splitlines() or ["Face model failed."])[-1]
         )
         return BridgeResult(
@@ -230,7 +213,9 @@ def has_embedding_source(person) -> bool:
     return bool(db.list_enrolment_photos(person["id"]))
 
 
-def message_for_state(state: str, *, count: int = 0, skipped: list | None = None) -> str:
+def message_for_state(
+    state: str, *, count: int = 0, skipped: list | None = None
+) -> str:
     skipped = skipped or []
     if state in ("pending", "running"):
         return "Face model: analysing photos…"
@@ -281,7 +266,11 @@ def status_for(person_id: int) -> dict:
     """Full recognition status for one person (UI + /recognition endpoint)."""
     person = db.get_person(person_id)
     if person is None:
-        return {"person_id": person_id, "state": "missing", "message": "Person not found."}
+        return {
+            "person_id": person_id,
+            "state": "missing",
+            "message": "Person not found.",
+        }
     count = db.count_embeddings(person_id, MODEL_NAME)
     photos = len(db.list_enrolment_photos(person_id))
     last = _get_status(person_id)
@@ -361,7 +350,11 @@ def _apply_results(bridge_result: BridgeResult, person_ids: list[int]) -> None:
         _set_status(
             person_id,
             state=state,
-            message=bridge_result.error if state == "failed" and bridge_result.error else None,
+            message=(
+                bridge_result.error
+                if state == "failed" and bridge_result.error
+                else None
+            ),
             stored=result.get("stored", 0),
             skipped=result.get("skipped", []),
         )
@@ -371,13 +364,19 @@ def embed_now(person_id: int) -> dict:
     """Synchronously (re)embed one person. Returns status_for()."""
     person = db.get_person(person_id)
     if person is None:
-        return {"person_id": person_id, "state": "missing", "message": "Person not found."}
+        return {
+            "person_id": person_id,
+            "state": "missing",
+            "message": "Person not found.",
+        }
     if person["consent_status"] != "granted":
         if db.count_embeddings(person_id, MODEL_NAME):
             db.delete_embeddings(person_id, MODEL_NAME)
         _set_status(person_id, state="consent_required", stored=0, skipped=[])
         return status_for(person_id)
-    _set_status(person_id, state="running", skipped=_get_status(person_id).get("skipped", []))
+    _set_status(
+        person_id, state="running", skipped=_get_status(person_id).get("skipped", [])
+    )
     bridge_result = run_bridge([person_id])
     _apply_results(bridge_result, [person_id])
     return status_for(person_id)
@@ -430,11 +429,17 @@ def request_embedding(person_id: int) -> dict:
     """Queue a background (re)embed; coalesces with other pending requests."""
     person = db.get_person(person_id)
     if person is None:
-        return {"person_id": person_id, "state": "missing", "message": "Person not found."}
+        return {
+            "person_id": person_id,
+            "state": "missing",
+            "message": "Person not found.",
+        }
     if person["consent_status"] != "granted":
         _set_status(person_id, state="consent_required", stored=0, skipped=[])
         return status_for(person_id)
-    _set_status(person_id, state="pending", skipped=_get_status(person_id).get("skipped", []))
+    _set_status(
+        person_id, state="pending", skipped=_get_status(person_id).get("skipped", [])
+    )
     with _queued_lock:
         if person_id not in _queued_ids:
             _queued_ids.add(person_id)
