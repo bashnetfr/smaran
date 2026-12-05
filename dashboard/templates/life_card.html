@@ -10,6 +10,9 @@
       {% elif selected['consent_status'] == 'declined' %}· <span class="badge badge-danger">Consent declined</span>
       {% elif selected['consent_status'] == 'withdrawn' %}· <span class="badge badge-danger">Consent withdrawn</span>
       {% endif %}
+      {% if selected['consent_status'] == 'granted' and selected['active'] and embedding_count > 0 %}· <span class="badge badge-active">Ready to recognise</span>
+      {% elif selected['consent_status'] == 'granted' and embedding_count == 0 %}· <span class="badge badge-warn">Not in face model yet</span>
+      {% endif %}
     </p>
   </div>
   <a class="btn btn-secondary" href="{{ url_for('people') }}">← Back to people</a>
@@ -139,7 +142,7 @@
           {% elif selected['consent_status'] == 'withdrawn' %}<span class="badge badge-danger">Withdrawn</span>
           {% else %}<span class="badge badge-warn">Pending</span>{% endif %}
         </div>
-        <p class="card-sub">Tick both boxes to record consent for this person. The consent date is always today.</p>
+        <p class="card-sub">Tick both boxes to record consent for this person. The consent date is always today. Once both are ticked, this person's photos are added to the face model automatically — unticking removes their face embeddings.</p>
 
         <form method="post" action="{{ url_for('save_consent', person_id=selected['id']) }}">
           <div class="form-field consent-ticks{{ '' if selected['caregiver_consent'] and selected['photo_consent'] else ' consent-missing' }}" data-consent-highlight>
@@ -263,9 +266,16 @@
         </div>
         <p class="card-sub">
           Capture 5–10 photos in different lighting and angles. They stay on this device in
-          <code>data/{{ selected['preferred_name'] }}/photos/</code> and can be used later to
-          train the face model.
+          <code>data/{{ selected['preferred_name'] }}/photos/</code>. With consent granted,
+          usable photos are added to the face model automatically — there is no separate
+          embedding step.
         </p>
+        <div class="recognition-status" data-recognition-status
+             data-person-id="{{ selected['id'] }}"
+             data-recognition-state="{{ recognition_status['state'] }}">
+          <strong>Face recognition:</strong>
+          <span data-recognition-message>{{ recognition_status['message'] }}</span>
+        </div>
 
         <div class="thumb-grid" data-enrolment-gallery>
           {% for ph in enrolment_photos %}

@@ -14,7 +14,8 @@
   <div>
     <strong>Embeddings are sensitive biometric data.</strong>
     Storing embeddings instead of photographs does not make them anonymous. Consent must be recorded
-    before anyone is enrolled.
+    before anyone is enrolled. Embeddings are created automatically from enrolment photos once
+    consent is granted, and removed when consent is withdrawn.
   </div>
 </div>
 
@@ -35,6 +36,7 @@
           <tr>
             <th>Person</th>
             <th>Consent</th>
+            <th>Face model</th>
             <th>Recorded by</th>
             <th>Date</th>
             <th>Status</th>
@@ -56,6 +58,12 @@
                 {% else %}
                   <span class="badge badge-danger">Declined</span>
                 {% endif %}
+              </td>
+              <td>
+                {% set emb = embedding_counts.get(person['id'], 0) %}
+                {% if emb > 0 %}<span class="badge badge-active">{{ emb }} embedding(s) — ready</span>
+                {% elif person['consent_status'] == 'granted' %}<span class="badge badge-warn">None yet</span>
+                {% else %}<span class="badge badge-neutral">None</span>{% endif %}
               </td>
               <td>{{ person['consent_recorded_by'] or '—' }}</td>
               <td>{{ person['consent_date'] or '—' }}</td>

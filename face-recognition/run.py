@@ -216,51 +216,88 @@ def draw_cue(frame, cue):
         y += 6
 
 
+def _load_dashboard_gallery():
+    """(dashdb, people, gallery) from the shared dashboard DB.
+
+    Gallery = active people with granted consent who have embeddings.
+    Embeddings are created automatically by the dashboard, so this is
+    simply the current state of the DB — reload it whenever it changes.
+    """
+    import dashboard_bridge as bridge
+
+    dashdb = bridge._dashdb()
+    dashdb.init_db()
+    rows = {row["id"]: row for row in dashdb.list_people()}
+    people = {
+        pid: {
+            "name": row["preferred_name"],
+            "relationship": row["relationship"] or "",
+            "memory_cue": row["memory_cue"] or "",
+            "cue_level": row["cue_level"],
+            "voice_enabled": bool(row["voice_enabled"]),
+            "voice_clip": (
+                str(dashdb.DATA_DIR / row["voice_path"])
+                if row["voice_path"]
+                and (dashdb.DATA_DIR / row["voice_path"]).is_file()
+                else None
+            ),
+        }
+        for pid, row in rows.items()
+    }
+    gallery = {
+        pid: arr
+        for pid, arr in bridge.load_dashboard_gallery().items()
+        if pid in rows and rows[pid]["active"] and rows[pid]["consent_status"] == "granted"
+    }
+    return dashdb, people, gallery
+
+
+def _dashboard_signature(dashdb):
+    """Cheap change-detection for the dashboard DB (checked every 5s)."""
+    con = dashdb.get_connection()
+    try:
+        emb_count, emb_max = con.execute(
+            "SELECT COUNT(*), COALESCE(MAX(id), 0) FROM embeddings WHERE model_name = ?",
+            (common.MODEL_NAME,),
+        ).fetchone()
+        people_sig = tuple(
+            con.execute(
+                "SELECT id, preferred_name, relationship, memory_cue, cue_level,"
+                " voice_enabled, voice_path, active, consent_status"
+                " FROM people ORDER BY id"
+            ).fetchall()
+        )
+        # sqlite3.Row tuples compare by values; normalise to plain tuples.
+        people_sig = tuple(tuple(row) for row in people_sig)
+    finally:
+        con.close()
+    return (emb_count, emb_max, people_sig)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--camera", type=int, default=0)
     ap.add_argument("--no-voice", action="store_true")
     ap.add_argument("--debug", action="store_true", help="show status and scores")
     ap.add_argument("--dashboard", action="store_true",
-                    help="use the dashboard gallery (shared data/ DB, embeddings from dashboard_bridge.py)")
+                    help="use the dashboard gallery (shared data/ DB; embeddings are created automatically by the dashboard and reloaded live)")
     ap.add_argument("--no-window", action="store_true",
                     help="no OpenCV window; print recognitions instead (headless)")
     args = ap.parse_args()
 
     cfg = common.load_config()
+    dashdb = None
+    gallery_signature = None
     if args.dashboard:
-        import dashboard_bridge as bridge
-
-        dashdb = bridge._dashdb()
-        dashdb.init_db()
-        rows = {row["id"]: row for row in dashdb.list_people()}
-        people = {
-            pid: {
-                "name": row["preferred_name"],
-                "relationship": row["relationship"] or "",
-                "memory_cue": row["memory_cue"] or "",
-                "cue_level": row["cue_level"],
-                "voice_enabled": bool(row["voice_enabled"]),
-                "voice_clip": (
-                    str(dashdb.DATA_DIR / row["voice_path"])
-                    if row["voice_path"]
-                    and (dashdb.DATA_DIR / row["voice_path"]).is_file()
-                    else None
-                ),
-            }
-            for pid, row in rows.items()
-        }
-        gallery = {
-            pid: arr
-            for pid, arr in bridge.load_dashboard_gallery().items()
-            if pid in rows and rows[pid]["active"]
-        }
+        dashdb, people, gallery = _load_dashboard_gallery()
+        gallery_signature = _dashboard_signature(dashdb)
         if not gallery:
             raise SystemExit(
-                "Dashboard gallery is empty. Run dashboard_bridge.py first "
-                "(dashboard photos -> embeddings)."
+                "Dashboard gallery is empty. Add a person with photos and "
+                "granted consent in the dashboard first — embeddings are "
+                "created automatically."
             )
-        source = "dashboard gallery"
+        source = "dashboard gallery (auto-reloads when the dashboard changes)"
     else:
         con = common.connect()
         people = common.load_people(con)
@@ -287,6 +324,7 @@ def main():
     confirmer = common.Confirmer(cfg)
     paused, seen_seq = False, 0
     cue_text, cue_lines, cue_until, cue_pid = "", [], 0.0, None
+    last_gallery_check = time.time()
 
     try:
         while True:
@@ -296,6 +334,30 @@ def main():
                 break
             frame = cv2.flip(frame, 1)  # mirrored selfie view, like the dashboard
             now = time.time()
+
+            # Live gallery reload (dashboard mode): pick up people added,
+            # paused, deleted, or re-consented in the dashboard without
+            # restarting this program.
+            if args.dashboard and dashdb is not None and now - last_gallery_check >= 5.0:
+                last_gallery_check = now
+                try:
+                    new_signature = _dashboard_signature(dashdb)
+                except Exception as error:
+                    print(f"[dashboard] gallery check failed: {error}", flush=True)
+                    new_signature = None
+                if new_signature is not None and new_signature != gallery_signature:
+                    try:
+                        _, people, gallery = _load_dashboard_gallery()
+                    except Exception as error:
+                        print(f"[dashboard] gallery reload failed: {error}", flush=True)
+                    else:
+                        gallery_signature = new_signature
+                        recognizer.gallery = gallery
+                        print(
+                            f"[dashboard] gallery reloaded: {len(gallery)} enrolled",
+                            flush=True,
+                        )
+
             recognizer.submit(frame)
             res = recognizer.result
 
@@ -306,8 +368,8 @@ def main():
                           f"second={res.get('second', 0):.2f} {recognizer.last_ms:.0f}ms "
                           f"{res.get('reason', '')}", flush=True)
                 pid = confirmer.update(res, now, paused)
-                if pid is not None:
-                    person = people[pid]
+                person = people.get(pid) if pid is not None else None
+                if person is not None:
                     cue_text, cue_until, cue_pid = common.build_message(person), now + cfg["show_sec"], pid
                     cue_lines = common.build_cue_lines(person)
                     print(f"[cue] {cue_text}", flush=True)

@@ -26,6 +26,7 @@
     <div class="stat"><div class="stat-value">{{ stats.active }}</div><div class="stat-label">Active</div></div>
     <div class="stat"><div class="stat-value">{{ stats.consent_granted }}</div><div class="stat-label">Consent granted</div></div>
     <div class="stat"><div class="stat-value">{{ stats.consent_pending }}</div><div class="stat-label">Consent pending</div></div>
+    <div class="stat"><div class="stat-value">{{ stats.recognised }}</div><div class="stat-label">Ready to recognise</div></div>
   </div>
 
   <div class="people-tools">
@@ -53,6 +54,11 @@
               <span class="badge badge-danger">Consent withdrawn</span>
             {% else %}
               <span class="badge badge-danger">Consent declined</span>
+            {% endif %}
+            {% if person['consent_status'] == 'granted' and person['active'] and embedding_counts.get(person['id'], 0) > 0 %}
+              <span class="badge badge-active">Ready to recognise</span>
+            {% elif person['consent_status'] == 'granted' and embedding_counts.get(person['id'], 0) == 0 %}
+              <span class="badge badge-warn">Not in face model yet</span>
             {% endif %}
           </div>
         </div>

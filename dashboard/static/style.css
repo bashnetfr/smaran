@@ -791,6 +791,26 @@ tr:last-child td { border-bottom: 0; }
   font-weight: 500;
   border: 1px solid transparent;
 }
+.recognition-status {
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid #c8e2de;
+  background: var(--primary-soft);
+  font-size: 13.5px;
+  color: #2c5f5b;
+}
+.recognition-status[data-recognition-state="ready"] {
+  border-color: #bfe0d2;
+  background: var(--success-soft);
+  color: var(--success);
+}
+.recognition-status[data-recognition-state="failed"],
+.recognition-status[data-recognition-state="no_usable_faces"] {
+  border-color: #ecd9b0;
+  background: #fdf6e3;
+  color: #7a5b12;
+}
 .flash-success { background: var(--success-soft); color: var(--success); border-color: #bfe6d5; }
 .flash-error { background: var(--danger-soft); color: var(--danger); border-color: #eecdc5; }
 .flash-info { background: var(--primary-soft); color: var(--primary-dark); border-color: #c8e2de; }

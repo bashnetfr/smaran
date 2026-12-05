@@ -219,6 +219,10 @@
                 ? "Photo captured and saved to " + data.path + " (" + data.count + " total)."
                 : "Photo captured and saved to the local database (" + data.count + " total).";
             }
+            if (data.recognition) {
+              updateRecognitionUI(data.recognition);
+              scheduleRecognitionPoll(personId, status);
+            }
           } else if (status) {
             status.textContent = data.error || "Could not save the photo.";
           }
@@ -227,6 +231,50 @@
           if (status) status.textContent = "Could not save the photo. Is the server running?";
         });
     }, "image/png");
+  }
+
+  // Face-model status: the server embeds photos in the background after a
+  // camera capture, so poll /recognition until it settles and reflect the
+  // outcome in the Photos status panel (and the capture status line).
+  function updateRecognitionUI(data) {
+    const el = document.querySelector("[data-recognition-status]");
+    if (!el || !data) return;
+    if (data.state) el.setAttribute("data-recognition-state", data.state);
+    const message = el.querySelector("[data-recognition-message]");
+    if (message && data.message) message.textContent = data.message;
+  }
+
+  function scheduleRecognitionPoll(personId, statusEl) {
+    let attempts = 0;
+    function tick() {
+      attempts += 1;
+      fetch("/people/" + personId + "/recognition")
+        .then(function (response) {
+          return response.json();
+        })
+        .then(function (data) {
+          if (!data.ok) return;
+          updateRecognitionUI(data);
+          if (statusEl && data.message) statusEl.textContent = data.message;
+          if ((data.state === "pending" || data.state === "running") && attempts < 40) {
+            setTimeout(tick, 1500);
+          }
+        })
+        .catch(function () {
+          if (attempts < 40) setTimeout(tick, 3000);
+        });
+    }
+    tick();
+  }
+
+  function initRecognitionStatus() {
+    const el = document.querySelector("[data-recognition-status]");
+    if (!el) return;
+    const state = el.getAttribute("data-recognition-state");
+    const personId = el.getAttribute("data-person-id");
+    if ((state === "pending" || state === "running") && personId) {
+      scheduleRecognitionPoll(personId, document.querySelector("[data-capture-status]"));
+    }
   }
 
   function initWebcam() {
@@ -619,6 +667,7 @@
     initPeopleSearch();
     initEditor();
     initPhotoPreviews();
+    initRecognitionStatus();
     initWebcam();
     initVoiceRecorder();
     initConfirmDialog();

@@ -1,8 +1,9 @@
 """SQLite storage for Smaran.
 
 Stores enrolled people (Life Cards), reminder settings, and consent records.
-Face embeddings and recognition are intentionally out of scope for the
-caregiver dashboard.
+Face embeddings live in the same database; they are generated automatically
+from enrolment photos by ``face-recognition/dashboard_bridge.py`` (run as a
+subprocess by ``face_embedding``) once consent is granted.
 """
 
 from __future__ import annotations
@@ -342,6 +343,28 @@ def add_embeddings(person_id: int, embeddings: list[bytes], model_name: str = "b
     return len(embeddings)
 
 
+def replace_embeddings(
+    person_id: int, embeddings: list[bytes], model_name: str = "buffalo_m"
+) -> int:
+    """Atomically replace a person's embeddings (single transaction).
+
+    The recogniser reloads the gallery live from this table, so it must
+    never observe the momentarily-empty state between a delete and an
+    insert.
+    """
+    with get_connection() as connection:
+        connection.execute(
+            "DELETE FROM embeddings WHERE person_id = ? AND model_name = ?",
+            (person_id, model_name),
+        )
+        connection.executemany(
+            "INSERT INTO embeddings (person_id, embedding, model_name) VALUES (?, ?, ?)",
+            [(person_id, embedding, model_name) for embedding in embeddings],
+        )
+        connection.commit()
+    return len(embeddings)
+
+
 def delete_embeddings(person_id: int, model_name: str = "buffalo_m") -> None:
     with get_connection() as connection:
         connection.execute(
@@ -363,6 +386,34 @@ def list_embeddings(
         query += " ORDER BY person_id, id"
     with get_connection() as connection:
         return connection.execute(query, params).fetchall()
+
+
+def count_embeddings(
+    person_id: int | None = None, model_name: str = "buffalo_m"
+) -> int:
+    """Number of stored embeddings, for one person or overall."""
+    with get_connection() as connection:
+        if person_id is None:
+            row = connection.execute(
+                "SELECT COUNT(*) FROM embeddings WHERE model_name = ?", (model_name,)
+            ).fetchone()
+        else:
+            row = connection.execute(
+                "SELECT COUNT(*) FROM embeddings WHERE model_name = ? AND person_id = ?",
+                (model_name, person_id),
+            ).fetchone()
+        return int(row[0]) if row else 0
+
+
+def embedding_counts(model_name: str = "buffalo_m") -> dict[int, int]:
+    """{person_id: embedding count} for every person with >= 1 embedding."""
+    with get_connection() as connection:
+        rows = connection.execute(
+            "SELECT person_id, COUNT(*) AS n FROM embeddings WHERE model_name = ?"
+            " GROUP BY person_id",
+            (model_name,),
+        ).fetchall()
+        return {int(row["person_id"]): int(row["n"]) for row in rows}
 
 
 def enrolment_filename_exists(filename: str) -> bool:
@@ -474,6 +525,13 @@ def get_stats() -> dict[str, int]:
         voice_enabled = connection.execute(
             "SELECT COUNT(*) FROM people WHERE voice_enabled = 1"
         ).fetchone()[0]
+        # People the live recogniser can actually show: active, consented,
+        # and with at least one embedding in the current model.
+        recognised = connection.execute(
+            "SELECT COUNT(DISTINCT p.id) FROM people p"
+            " JOIN embeddings e ON e.person_id = p.id AND e.model_name = 'buffalo_m'"
+            " WHERE p.active = 1 AND p.consent_status = 'granted'"
+        ).fetchone()[0]
     return {
         "total": total,
         "active": active,
@@ -481,4 +539,5 @@ def get_stats() -> dict[str, int]:
         "consent_granted": consent_granted,
         "consent_pending": consent_pending,
         "voice_enabled": voice_enabled,
+        "recognised": recognised,
     }

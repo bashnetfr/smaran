@@ -1,3 +1,11 @@
 flask>=3.1
 numpy>=2.0
 opencv-python>=4.10
+# Face model used for AUTOMATIC enrolment: the dashboard runs
+# face-recognition/dashboard_bridge.py as a subprocess (see
+# dashboard/face_embedding.py) whenever photos/consent change, so these
+# must be importable by *some* project venv — this one, or
+# face-recognition/.venv. Keeping the pins in step with
+# face-recognition/requirements.txt avoids version drift.
+insightface==2.1
+onnxruntime==1.32.0

@@ -1,7 +1,10 @@
 """Caregiver dashboard for Smaran.
 
 A local-only Flask website for managing Life Cards, reminder settings, consent,
-and profile photos. Face recognition/embeddings are intentionally out of scope.
+and profile photos. When consent is granted, enrolment photos are embedded
+automatically (via face-recognition/dashboard_bridge.py run as a subprocess —
+see face_embedding.py), so adding a person here is all it takes to enrol them
+in the face model. Live recognition itself runs in face-recognition/run.py.
 
 Run with:
     .venv/bin/python dashboard.py     (or: .venv/bin/python main.py)
@@ -41,6 +44,7 @@ from flask import (
 from werkzeug.utils import secure_filename
 
 import database as db
+import face_embedding
 
 _HERE = Path(__file__).resolve().parent
 # Repo root when running from dashboard/; data/ is shared at the root.
@@ -499,6 +503,29 @@ def rename_person_folder(old_person, new_name: str) -> None:
             )
 
 
+def _flash_recognition(status: dict) -> None:
+    """One caregiver-friendly flash line about face-model enrolment."""
+    if not status or status.get("state") == "missing":
+        return
+    state = status.get("state")
+    message = status.get("message") or face_embedding.message_for_state(state or "not_enrolled")
+    category = (
+        "success"
+        if state == "ready"
+        else "error"
+        if state in ("failed", "no_usable_faces")
+        else "info"
+    )
+    flash(message, category)
+
+
+def _embed_and_flash(person_id: int) -> dict:
+    """Re-embed one person now (sync) and flash the outcome."""
+    status = face_embedding.embed_now(person_id)
+    _flash_recognition(status)
+    return status
+
+
 @app.context_processor
 def inject_globals():
     return {
@@ -597,6 +624,7 @@ def people():
         people=db.list_people(),
         stats=db.get_stats(),
         settings=db.get_settings(),
+        embedding_counts=db.embedding_counts(),
     )
 
 
@@ -607,6 +635,7 @@ def life_card(person_id: int):
         flash("That person could not be found.", "error")
         return redirect(url_for("people"))
     ensure_person_folders(person)
+    recognition = face_embedding.status_for(person_id)
     return render_template(
         "life_card.html",
         active_page="people",
@@ -615,6 +644,8 @@ def life_card(person_id: int):
         enrolment_photos=existing_enrolment_photos(person_id),
         stats=db.get_stats(),
         settings=db.get_settings(),
+        embedding_count=recognition["embeddings_count"],
+        recognition_status=recognition,
     )
 
 
@@ -633,6 +664,9 @@ def add_person():
             if created is not None:
                 ensure_person_folders(created)
             flash(f"{payload['preferred_name']} was added.", "success")
+            # Automatic face-model enrolment: embed the profile photo now
+            # when consent was granted; otherwise explain what is waiting.
+            _embed_and_flash(person_id)
             # Land on the people list only; the profile opens on card click.
             return redirect(url_for("people"))
     return render_template(
@@ -684,6 +718,11 @@ def save_person(person_id: int):
         remove_photo(old_photo)
         rename_person_folder(person, payload["preferred_name"])
         flash(f"{payload['preferred_name']}'s Life Card was saved.", "success")
+        # A changed profile photo is a face-model source: re-embed so the
+        # model matches the photo now on the Life Card. Name/cue-only
+        # edits don't need it (embeddings are keyed by person id).
+        if new_photo or old_photo:
+            _embed_and_flash(person_id)
         # Saved: advance to the next vertical tab.
         return _redirect_next_section(person_id, payload["cue_level"], "life-card")
     return redirect(url_for("life_card", person_id=person_id, _anchor="life-card"))
@@ -707,6 +746,21 @@ def save_consent(person_id: int):
     )
     db.update_person(person_id, data)
     flash("Consent saved.", "success")
+    fresh = db.get_person(person_id)
+    if fresh is not None and fresh["consent_status"] == "granted":
+        # Consent now allows enrolment: embed existing photos right away,
+        # no separate embedding step for the caregiver.
+        _embed_and_flash(person_id)
+    else:
+        # Consent withdrawn/pending: face embeddings must not be kept.
+        had_embeddings = db.count_embeddings(person_id)
+        face_embedding.clear_embeddings(person_id)
+        if had_embeddings:
+            flash(
+                f"Removed {had_embeddings} face-model embedding(s) "
+                "because consent is not granted.",
+                "info",
+            )
     # Saved: advance to the next vertical tab (Camera).
     return _redirect_next_section(person_id, person["cue_level"], "consent")
 
@@ -727,6 +781,19 @@ def toggle_person(person_id: int):
             f"{person['preferred_name']} " + ("paused." if person["active"] else "resumed."),
             "success",
         )
+        # Resuming someone who was never embedded (e.g. photos added while
+        # paused/pending): enrol them now so recognition works at once.
+        # Pausing needs no embedding change — the recogniser filters
+        # inactive people out of its gallery.
+        if not person["active"]:
+            fresh = db.get_person(person_id)
+            if (
+                fresh is not None
+                and fresh["consent_status"] == "granted"
+                and db.count_embeddings(person_id) == 0
+                and face_embedding.has_embedding_source(fresh)
+            ):
+                _embed_and_flash(person_id)
     return redirect(request.referrer or url_for("life_card", person_id=person_id))
 
 
@@ -741,7 +808,8 @@ def delete_person(person_id: int):
     remove_voice(person["voice_path"] if "voice_path" in person.keys() else None)
     remove_photo(person_photo_filename(person))
     remove_person_folder(person)
-    db.delete_person(person_id)
+    db.delete_person(person_id)  # cascades to enrolment photos + embeddings
+    face_embedding.forget_person(person_id)
     flash(f"{person['preferred_name']} and their Life Card were deleted.", "success")
     return redirect(url_for("people"))
 
@@ -823,6 +891,9 @@ def upload_enrolment_photos(person_id: int):
             # Enrolment uploads never change the profile picture; that is set
             # only via the Life Card editor upload or the gallery star (★).
             flash(f"{len(saved)} photo(s) uploaded to data/{segment}/photos/.", "success")
+            # Automatic enrolment: usable photos join the face model now
+            # (when consent is granted); unusable ones are reported.
+            _embed_and_flash(person_id)
         else:
             flash("Choose at least one image to upload.", "error")
     # Saved uploads advance to the next tab; failures stay on Photos.
@@ -845,12 +916,17 @@ def capture_enrolment_photo(person_id: int):
     filename = photo_row["filename"]
     # Captures are enrolment photos only; they never become the profile
     # picture automatically (use the editor upload or the gallery ★).
+    # Face-model embedding runs on the coalescing background worker so a
+    # burst of captures triggers one bridge run, not one per photo; the
+    # page polls /recognition for the outcome.
+    recognition = face_embedding.request_embedding(person_id)
     return jsonify(
         ok=True,
         id=photo_id,
         url=url_for("enrolment_photo", photo_id=photo_id),
         path=f"data/{filename}",
         count=len(existing_enrolment_photos(person_id)),
+        recognition=recognition,
     )
 
 
@@ -884,7 +960,18 @@ def delete_enrolment_photo_route(person_id: int, photo_id: int):
     remove_enrolment_photo(row["filename"])
     db.delete_enrolment_photo(photo_id)
     flash("Enrolment photo removed.", "success")
+    # Sync the face model with the remaining photos so the deleted
+    # photo's embedding does not linger.
+    _embed_and_flash(person_id)
     return _photo_action_redirect(person_id)
+
+
+@app.route("/people/<int:person_id>/recognition")
+def recognition_status(person_id: int):
+    """JSON face-model status, polled by the Life Card page after captures."""
+    if db.get_person(person_id) is None:
+        return jsonify(ok=False, error="Person not found."), 404
+    return jsonify(ok=True, **face_embedding.status_for(person_id))
 
 
 @app.route("/people/<int:person_id>/photos/<int:photo_id>/primary", methods=["POST"])
@@ -1018,6 +1105,7 @@ def privacy():
         people=rows,
         stats=db.get_stats(),
         settings=db.get_settings(),
+        embedding_counts=db.embedding_counts(),
     )
 
 
@@ -1029,10 +1117,11 @@ def delete_all():
             remove_enrolment_photo(enrolment["filename"])
         remove_voice(person["voice_path"] if "voice_path" in person.keys() else None)
         remove_person_folder(person)
-    photos = db.delete_all_people()
+    photos = db.delete_all_people()  # cascades to enrolment photos + embeddings
     for filename in photos:
         remove_photo(filename)
-    flash("All enrolled people, photos, and voice greetings were deleted.", "success")
+    face_embedding.clear_all_statuses()
+    flash("All enrolled people, photos, voice greetings, and face-model embeddings were deleted.", "success")
     return redirect(url_for("privacy"))
 
 
@@ -1130,6 +1219,16 @@ def video_feed():
 def main() -> None:
     db.init_db()
     _migrate_legacy_layout()
+    # Backfill in the background: anyone who already has consent + photos
+    # but no embeddings (added before auto-enrolment existed) is embedded
+    # now — no manual bridge run needed. Non-blocking: the worker thread
+    # spawns the bridge subprocess, and the dashboard starts immediately.
+    try:
+        queued = face_embedding.queue_missing_embeddings()
+    except Exception:
+        queued = []
+    if queued:
+        print(f"  Face model: embedding {len(queued)} existing person(s) in the background.")
     host = os.environ.get("DASHBOARD_HOST", "127.0.0.1")
     port = int(os.environ.get("DASHBOARD_PORT", "5000"))
     debug = os.environ.get("DASHBOARD_DEBUG", "0") == "1"
