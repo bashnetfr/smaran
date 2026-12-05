@@ -1,5 +1,5 @@
-insightface
-onnxruntime
-opencv-python
-numpy
-pyttsx3
+insightface==2.1
+onnxruntime==1.32.0
+opencv-python==5.1.0.95
+numpy==2.5.5
+pyttsx3==2.99

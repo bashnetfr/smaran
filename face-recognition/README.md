@@ -7,8 +7,8 @@ Not a medical device; not validated on people with Alzheimer's.
 
 ```bash
 sudo pacman -S espeak-ng            # offline speech
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+# Use the shared repo-root venv (from the repo root):
+.venv/bin/pip install -r face-recognition/requirements.txt
 ```
 
 ## Workflow
@@ -16,7 +16,8 @@ pip install -r requirements.txt
 ```bash
 python benchmark.py                                   # 1. speed + RAM on your laptop
 python enroll.py Sarah --relationship "your daughter" \
-    --cue "You enjoy cooking together" --level 3 --consent-by Sarah   # 2. SPACE x8
+    --cue "You enjoy cooking together" --level 3 --consent-by Sarah   # 2. SPACE x8 (CLI enrolment, own DB)
+python dashboard_bridge.py                            # 2b. enrol from DASHBOARD photos into the shared DB
 python run.py --debug                                 # 3. live demo (q quit, p quiet mode)
 python calibrate.py test_images --write               # 4. real threshold from separate photos
 python people.py list                                 # caregiver controls: set / delete

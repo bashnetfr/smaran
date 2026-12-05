@@ -50,25 +50,25 @@ locally so a face model can be trained later.
 ## Setup
 
 ```bash
-cd accessibility-glasses        # or wherever this repo is checked out
+cd accessibility-glasses        # repo root (venv and shared data/ live here)
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install -r dashboard/requirements.txt
 ```
 
 ## Run
 
 ```bash
-./run.sh
+./run.sh        # from the repo root
 # or
-python main.py
-# or
-.venv/bin/python dashboard.py
+.venv/bin/python dashboard/main.py
 ```
 
 Open **http://127.0.0.1:5000**.
 
 The launcher re-executes itself with `.venv/bin/python` if the system Python
-does not have Flask installed, so `python main.py` is safe.
+does not have Flask installed, so running via the repo-root venv is safe. This
+dashboard lives in `dashboard/`; the shared database and per-person media live
+in the repo-root `data/` (override with `DASHBOARD_DATA_DIR`).
 
 ### Configuration
 
@@ -89,20 +89,22 @@ access, then press **Enable camera**.
 
 ## Project structure
 
-```
-main.py            Launcher (bootstraps into .venv if needed)
+```text
+dashboard/ (this folder)
+main.py            Launcher (bootstraps into the repo-root .venv if needed)
 bootstrap.py       Re-exec helper for virtualenv
 dashboard.py       Flask app, routes, webcam/photo/audio endpoints
 database.py        SQLite schema and CRUD
 run.sh             One-command launcher
 templates/         Jinja pages (people list, add person, life card, reminders, privacy)
 static/            style.css and dashboard.js
-data/              Local SQLite DB, photos, enrolment images, voice clips
 uidesign.md        UI specification
+../data/           SHARED with face-recognition/ (repo root): SQLite DB,
+                   per-person photos/pfp/voices, embeddings table
 ```
 
-`data/` is created on first run. Its contents are ignored by git because they
-contain personal data.
+The shared root `data/` is created on first run. Its contents are ignored by
+git because they contain personal data.
 
 ## Privacy
 
