@@ -700,7 +700,9 @@ def photo(person_id: int):
         for subfolder in ("pfp", "photos"):
             target = _resolve_data_path(filename, person, subfolder)
             if target is not None:
-                return send_from_directory(target.parent, target.name, max_age=86400)
+                # URL never changes when the pfp is replaced, so never cache
+                # it long: the browser must show the newly uploaded picture.
+                return send_from_directory(target.parent, target.name, max_age=0)
     return Response(avatar_svg(person["preferred_name"]), mimetype="image/svg+xml")
 
 
@@ -922,7 +924,7 @@ def voice(person_id: int):
         "mp4": "audio/mp4",
         "aac": "audio/aac",
     }.get(extension) or mimetypes.guess_type(filename)[0] or "application/octet-stream"
-    return send_from_directory(target.parent, target.name, mimetype=mimetype, max_age=86400, conditional=True)
+    return send_from_directory(target.parent, target.name, mimetype=mimetype, max_age=0, conditional=True)
 
 
 @app.route("/reminders", methods=["GET", "POST"])

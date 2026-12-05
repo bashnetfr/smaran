@@ -28,7 +28,7 @@
             <a class="person-card {{ 'selected' if selected and selected['id'] == person['id'] }} {{ 'is-paused' if not person['active'] }}"
                href="{{ url_for('people', person=person['id']) }}"
                {% if selected and selected['id'] == person['id'] %}aria-current="true"{% endif %}>
-              <img class="person-photo" src="{{ url_for('photo', person_id=person['id']) }}" alt="">
+              <img class="person-photo" src="{{ url_for('photo', person_id=person['id'], v=person['photo_path'] or 'avatar') }}" alt="">
               <div class="person-info">
                 <div class="person-name">{{ person['preferred_name'] }}</div>
                 <div class="person-relationship">{{ person['relationship'] or 'Relationship not set' }}</div>
@@ -77,7 +77,7 @@
 
           <div class="photo-block">
             <img class="photo-large"
-                 src="{{ url_for('photo', person_id=selected['id']) }}"
+                 src="{{ url_for('photo', person_id=selected['id'], v=selected['photo_path'] or 'avatar') }}"
                  alt="Photo of {{ selected['preferred_name'] }}"
                  data-photo-preview>
             <div class="photo-actions">
@@ -270,7 +270,7 @@
         </p>
 
         <audio class="voice-player" controls data-audio-preview
-               {% if selected['voice_path'] %}src="{{ url_for('voice', person_id=selected['id']) }}"{% else %}style="display:none"{% endif %}></audio>
+               {% if selected['voice_path'] %}src="{{ url_for('voice', person_id=selected['id'], v=selected['voice_path']) }}"{% else %}style="display:none"{% endif %}></audio>
 
         <div class="btn-row" style="margin-top: 12px;">
           <button class="btn btn-secondary btn-sm" type="button"

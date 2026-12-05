@@ -286,6 +286,33 @@ img { max-width: 100%; }
   line-height: 1.4;
 }
 
+/* Example-angle tiles on the Camera page */
+.example-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+.example-tile { margin: 0; text-align: center; }
+.example-tile svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  background: var(--primary-soft);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.example-tile figcaption {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.example-tile strong { font-size: 13.5px; }
+.example-tile span { font-size: 12px; color: var(--muted); line-height: 1.45; }
+@media (max-width: 640px) {
+  .example-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
 /* --------------------------------------------------------------------------
    People list
    -------------------------------------------------------------------------- */
