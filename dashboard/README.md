@@ -1,97 +1,246 @@
-# Smaran caregiver dashboard — a step-by-step guide
+# Smaran — Caregiver Dashboard
 
-This guide explains the part of Smaran that you, the viewer, will actually use with your hands: the caregiver dashboard. It is a small website that runs only on this computer and that you open in an ordinary web browser. There is no account to create and no password to remember, and nothing you type or upload into it is sent anywhere else. Its purpose is preparation. Before Smaran can gently remind a wearer who a familiar person is, somebody who knows and cares about the wearer has to introduce that person to the system: writing down the name the wearer uses for them, how they are related, and perhaps a short shared memory; recording that the person agrees to be included; and providing several clear photographs from which the computer can prepare its recognition measurements. Everything in this guide is in service of doing those things calmly, correctly, and with the person’s consent.
+The dashboard is where caregivers prepare the people Smaran can recognise. It runs locally in your browser and stores everything on this computer.
 
-The face recognition itself does not happen inside this dashboard. The camera on a person’s Life Card page, which this guide will explain in detail, is there to help you take good enrolment photographs, and it guides you towards a well-framed, sharp, properly lit picture. It does not tell you who is sitting in front of it. Recognition happens afterwards, in the separate camera demonstration window described in the project’s main guide and in the guide inside the `face-recognition` folder, and it uses the people and photographs you prepare here. Keeping that division clear — the dashboard prepares, the camera window recognises — will save you a great deal of confusion, because the two uses of the webcam look similar but do entirely different jobs.
+Use it to:
 
-## Before you begin
+- Add familiar people
+- Write their **Life Card** name, relationship, and memory cue
+- Record consent
+- Capture or upload enrolment photos
+- Add an optional voice greeting
+- Change reminder behaviour
+- Pause, withdraw consent for, or delete people
 
-Please have a conversation with the person you intend to enrol before you create their card, and please do not skip this step because the dashboard makes it easy to proceed without it. Explain, in plain language, that Smaran will store several photographs of them on this one computer; that the computer will turn those photographs into numerical measurements used only to recognise them later; that a short written reminder and, if they wish, a brief recording of their voice may be shown or played to the wearer when they appear; that nothing is uploaded to the internet; and that they may change their mind at any time, whereupon their measurements will be removed. Ask them which name they would like the wearer to see, and think together about a relationship wording and a memory cue that will feel warm and familiar rather than clinical. You will also need somewhere reasonably well lit to take photographs, a webcam if you intend to capture photographs with the dashboard camera, and a microphone only if you intend to record a voice greeting. Uploading photographs and an MP3 greeting work without a camera or microphone, and the dashboard remains useful for writing Life Cards even on a computer that has neither.
+> The dashboard camera helps you take good enrolment photos. It does not recognise the person in front of it — recognition happens in the separate demo described in [`../face-recognition/README.md`](../face-recognition/README.md).
 
-If this is a fresh copy of the project, set it up once from the top folder of the project, which contains the `run.sh` file. Create the project’s private Python environment with `python3 -m venv .venv`, then install the dashboard’s software — which includes the face-recognition software Smaran needs for automatic enrolment — with `.venv/bin/pip install -r dashboard/requirements.txt`. That first installation downloads a substantial amount of software and may take several minutes, during which the terminal may appear quiet for stretches; please let it finish. You do not need to repeat this if the `.venv` folder already exists in your copy of the project.
+## Quick start
 
-To start the dashboard, stay in that top folder and run `./run.sh`. Leave the terminal window open for as long as you are using Smaran, because the dashboard lives inside it, and open the address it prints — normally http://127.0.0.1:5000 — in your browser. Use that exact `127.0.0.1` address rather than a network address for the computer, because browsers permit camera and microphone access on trusted local addresses and may refuse it elsewhere. When you have finished, return to the terminal and press `Ctrl+C` to stop the dashboard. On the first start after photographs have been added by older means, Smaran may also quietly prepare measurements for anyone who already has consent and photographs but no measurements yet; the dashboard remains usable while that happens in the background.
+### One-time setup
 
-## Finding your way around
+From the repository root, create the Python environment if it does not already exist:
 
-The dashboard has only three pages, listed in the sidebar on the left: People, Reminders, and Privacy & consent. There is no menu hidden anywhere else, and no page depends on understanding another page first. Almost everything you do will happen on the People page and on the Life Card page that opens when you choose a person. The Reminders page holds preferences about how future reminders should behave, and the Privacy & consent page gathers everyone’s consent status in one place and provides the most destructive controls in the whole dashboard, so please read the relevant section of this guide before you press anything there.
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r dashboard/requirements.txt
+```
 
-When you first arrive at the People page it will be empty, and it will show a short explanation and a button labelled “Add a person”. That emptiness is correct: Smaran knows nobody until a caregiver introduces them. Once people have been added, the top of the page shows a row of counts that summarise the whole list. You will see how many people are enrolled in total, how many of them are currently active rather than paused, how many have consent granted and how many are still waiting for consent to be completed, and how many are ready to be recognised by the camera window. Below those counts is a search box that filters the list as you type, matching either a person’s name or the relationship you wrote for them, which becomes useful once the list contains more than a few people. Each person appears as a card showing their photograph or, if they have none, a simple initial, together with their name, their relationship, and a series of small badges. Those badges repay a moment’s attention, because they tell you at a glance whether a person should be reminded about, whether their consent is in order, and whether the camera window will be able to recognise them. A card whose person is paused looks dimmed and carries a “Paused” badge. A yellow “Consent pending” badge means consent has not been completed, a red “Consent withdrawn” or “Consent declined” badge means the person must not be treated as enrolled in the face model, and a green “Ready to recognise” badge — the one you are aiming for — means that consent is granted, the person is active, and usable photographic measurements have been stored.
+For spoken recognition demos on Arch Linux, also install:
 
-## Adding the first person, one decision at a time
+```bash
+sudo pacman -S espeak-ng
+```
 
-Click “Add a person”, either from the empty page or from the button at the top right once people exist, and read the short “Before you add someone” note on the left before filling in the form on the right. It repeats the consent conversation described above, and it is there to be read rather than clicked past. The form itself asks for only a handful of things, but each one affects what the wearer will eventually experience, so please consider them in order.
+### Run it
 
-Begin with the photograph. The profile photograph is optional at this stage, and the form accepts a PNG, JPG or WEBP image. Choose one clear, recent, close photograph in which the person’s face is plainly visible, because this is the picture that will represent them on their card and in the people list. Adding it now does not finish their enrolment photographs — you will add more, from more angles and in more varied light, on their Life Card page afterwards — but it gives the card a face immediately and, once consent is granted, this photograph can itself contribute a measurement to the face model. If you would rather begin with the camera, you may leave the photograph for later; the person will simply be represented by an initial until you add one.
+```bash
+./run.sh
+```
 
-Next write the preferred name, which is the one required field on the form. Use the name the wearer themselves uses for this person, because that is the word that will appear in the reminder and the word most likely to feel immediately familiar. “Sarah” is preferable to a fuller or more formal name if Sarah is what the wearer has always said. Below it, write the relationship in the wearer’s own phrasing. Where the form suggests “Your daughter”, it is modelling the right habit: write the relationship as the wearer would think it, not as an entry in a directory. The memory cue is a single short sentence, and the form will accept up to three hundred characters, but brevity is a kindness here. Write one calm, positive, factual sentence that the wearer and the person would both recognise as true — “You enjoy cooking together” is a good example — and leave the field blank altogether if there is no cue you are confident would be welcome. Please avoid sensitive or affectionate details that might be painful if misremembered, and remember that at the fullest reminder level this sentence may be read aloud where others can hear it.
+Open **http://127.0.0.1:5000** in your browser.
 
-As you complete those fields, watch the box headed “What the wearer will see”. It updates as you type and shows the reminder exactly as the wearer would encounter it: first the name in large letters, then the relationship, then the memory cue. Use it as a rehearsal rather than as decoration. If the reminder does not read naturally in that box, it will not read naturally in the moment either, and this is the cheapest possible time to reword it.
+Leave the terminal running while you use Smaran. Press `Ctrl+C` there when you are finished.
 
-Then choose the cue level, which decides how much of that reminder the wearer receives. Level 1 shows the name only, and it is the right choice when a person prefers the greatest privacy, when the wearer is easily overwhelmed, or when you are simply beginning cautiously — a person can always be moved to a fuller level later. Level 2 adds the relationship, so the reminder becomes, in effect, “Sarah, your daughter”, and it is the level at which a recorded voice greeting also becomes available. Level 3 adds the memory cue as well, giving the wearer the richest reminder, and it should be chosen only for cues you are confident are welcome. By default a new person starts at Level 1, and that cautious starting point is intentional.
+## Basic workflow
 
-Finally, and importantly, open the “Consent, status & more” section near the bottom of the form. Confirm that the Active box is ticked if you intend this person to be shown to the wearer; unticking it pauses the person, and a paused person is never recognised by the camera window, however complete their enrolment is. Then consider the two consent boxes carefully. The first records that the caregiver has agreed to enrol this person and manage their Life Card. The second records that the person themselves has agreed to having their photographs captured and stored on this device for enrolment. Consent only counts as granted when both boxes are ticked, and the dashboard highlights the section in yellow until you have done so, as a reminder rather than as an error. You may also write the name of the caregiver recording the consent, choose the person’s preferred language from the list provided, and then press “Create Life Card”. The date attached to their consent record will be today’s date, because the dashboard records the consent on the day you record it; please do not treat that date as evidence that an earlier conversation took place, since it is simply the date of this entry.
+### 1. Add a person
 
-Your new person now appears in the People list, and clicking their card opens their Life Card page, which is where the rest of the preparation happens.
+Go to **People → Add a person**.
 
-## Working on a person’s Life Card page
+Before adding someone, explain the system and get their agreement to be enrolled.
 
-A Life Card page is organised into tabs down the left side: Life Card, Consent, Camera, Photos, and — when the person’s cue level is 2 or 3 — Voice greeting. If the voice tab is absent, that is not a fault; greetings deliberately belong only to reminders that include more than the name. Across the top of the page you will see the person’s name and relationship, their consent status if it is anything other than granted, and the same “Ready to recognise” or “Not in face model yet” badge that appears on their card in the list. Missing consent is highlighted in yellow on the tab itself, in case you arrive at the page looking for the wrong thing.
+Fill in:
 
-On the Life Card tab you can revise everything you entered when the person was added. You may replace the profile photograph by choosing a new image, or remove it entirely by ticking the remove option beneath it, and the preview above the form will change to match. You may correct the preferred name, the relationship and the memory cue, move the person up or down a cue level, and watch the wearer’s preview update as you do. Under “Status & more” you will find the Active tick-box, whereby pausing a person here takes them out of recognition without deleting anything about them, and the language choice. Press “Save changes” when you are satisfied, and please wait for the page to confirm the save before navigating away or the change may be lost. If you rename a person, the folder holding their photographs, profile picture and voice greeting is renamed to match, so their files remain together under their new name.
+- **Preferred name** — the name the wearer normally uses
+- **Relationship** — for example, “your daughter”
+- **Memory cue** — one short, positive, factual sentence, or leave it blank
+- **Profile photo** — optional; more photos can be added later
+- **Cue level**
+  - Level 1: name only
+  - Level 2: name and relationship
+  - Level 3: name, relationship, and memory cue
 
-At the bottom left of the Life Card tab is the “Delete person” control, separated from the ordinary save button because its consequences are permanent. Clicking it asks you to confirm, and the confirmation makes the terms plain: the Life Card, the photographs, the voice greeting and the stored face measurements are all removed from this computer, and there is no undo. Deletion is the correct response to a person who asks to be removed entirely, whereas withdrawing consent or pausing are the correct responses when only recognition should stop. Please make sure you choose the action that matches what the person actually asked for.
+The **What the wearer will see** box previews the reminder as you type.
 
-## Recording consent properly
+### 2. Record consent
 
-The Consent tab is where a person’s agreement becomes part of the record, and it deserves the same care as the conversation itself. The tab explains the rule in its opening paragraph: both tick-boxes must be ticked for consent to be granted, the date is always today, and once both are ticked the person’s usable photographs are added to the face model automatically, while unticking either box removes their face measurements. In the form, tick the caregiver consent box to confirm that the caregiver has agreed to enrol this person and manage their Life Card, and tick the photo consent box to confirm that the person has agreed to having their photographs captured and stored on this device for enrolment. Record whose name consent was recorded by, check that the consent status drop-down says “Granted”, which it should once both boxes are ticked, and press “Save consent”.
+On the person’s Life Card page, open the **Consent** tab.
 
-If consent is incomplete, the tab and the tab label are highlighted in yellow, and the person’s badges elsewhere will say that consent is pending. That pending state is a perfectly safe place for a person to wait while you arrange the conversation properly; it simply means Smaran will not measure their photographs into the face model. If a person declines, or later withdraws their agreement, set the status accordingly and save. Withdrawing consent removes their stored face measurements straight away, although their Life Card and photographs remain in the dashboard until you delete the person completely, and resuming recognition later is as simple as recording granted consent again and ensuring that usable photographs exist. The Privacy & consent page, described below, collects one row per person summarising exactly these decisions, so that nothing depends on your memory of who agreed to what.
+Tick both boxes:
 
-## Taking enrolment photographs with the camera
+- Caregiver consent
+- Photo consent
 
-The Camera tab is the best way to add photographs, because it guides the person while their face is still in front of you rather than judging the results afterwards. Above the camera itself, the page shows four small example tiles illustrating the range of photographs that work well: a straight-on view with both eyes visible and the head level; the head turned slightly to one side; the head turned slightly to the other side, still looking at the camera; and varied expressions, including with and without glasses if the person wears them. Aim for a small set of photographs spread across those examples — the page suggests capturing five to ten — in more than one kind of light if you reasonably can, because a few varied photographs will serve the wearer better than many near-identical ones taken in the same minute. Please use those wordings with the person as you go (“now turn just a little to your left, still looking at me”) rather than firing off a burst of identical frames.
+Then press **Save consent**.
 
-To begin, press “Enable camera” and allow access when your browser asks for it, since browsers require your explicit permission before any page may use the camera. If you refused access earlier, or if nothing happens when you press the button, click the camera icon in the browser’s address bar, allow access there, and then press “Enable camera” again. Your own image will appear mirrored, as in a mirror, which is intentional and makes it easier to centre your face. The first time the camera is used, the dashboard also starts the live face check described below, and loading the face model can take a little while — up to a minute or so on a modest laptop — before verdicts begin to arrive. Please give it that time rather than concluding that the camera is broken.
+Consent is only considered granted when both boxes are ticked. The recorded date is always today.
 
-While the camera is on, the dashboard sends occasional frames to the live check, which examines them on this computer and discards them. No frame used for this checking is stored, and the check does not attempt to recognise anyone; it judges only whether a photograph taken at this instant would be usable for enrolment. The result is shown in three mutually reinforcing ways. A coloured box is drawn around the person’s face, green when the frame is ready and amber when something needs fixing first. A banner above the picture names the main thing to correct in a complete sentence. And a five-item checklist beneath the picture reports each condition separately: whether a face is in frame at all; whether there is one main face, plainly the subject of the photograph; whether the picture is sharp rather than blurry; whether the face is at the right distance, which means large enough in the frame and fully inside it rather than cut off at an edge; and whether there is enough light on the face without it being blown out by glare. When every item passes, the “Capture photo” button at the top of the panel becomes enabled. Please treat that enabled button as the dashboard’s invitation, and capture while the checklist is green rather than trying to time a better moment yourself.
+Face measurements are created automatically only after consent is granted. Withdrawing consent removes them.
 
-If the box stays amber, read the banner and the checklist from the top and fix the first failing item rather than all of them at once. Someone out of frame at the edge usually needs to step out, a face that is cut off needs the person to move fully into the picture, a too-small face needs them to move closer, blur usually means asking them to hold still for a moment, and lighting problems usually mean turning to face a lamp rather than sitting with a bright window behind them. The dashboard provides a “Capture anyway” button when the live check objects, precisely because there are legitimate circumstances — a photograph that matters more than its technical perfection, for example — in which a caregiver may wish to save a frame regardless. Please use it sparingly and knowingly. A photograph captured anyway is saved like any other, but the face model may still decline to use it, and the Photos tab will explain why if so. Save captures in quick succession if you wish; the dashboard gathers them and prepares their measurements afterwards rather than making you wait after every click.
+### 3. Add enrolment photos
 
-There is one circumstance in which the live checklist will report itself unavailable instead of giving verdicts: if the face software cannot be loaded on this computer. In that case the page says so plainly, and captures continue to work exactly as before. Your photographs are still saved, and they will be judged after capture if and when the face software becomes available. The dashboard is designed to degrade in this way rather than failing altogether, because writing Life Cards never depended on the face model in the first place.
+Open the **Camera** or **Photos** tab on the Life Card page.
 
-## Reviewing uploaded and captured photographs
+Aim for **5–10 clear photos** with some variety:
 
-The Photos tab is where you review everything the camera and uploads have contributed, and where the dashboard tells you the truth about what the face model made of them. At the top you will see how many enrolment photographs are saved, followed by a status panel headed “Face recognition”, whose wording is worth learning because it is the dashboard’s considered statement about the person’s readiness. If preparation has succeeded, it announces that the person is ready to recognise and tells you how many face measurements are stored; it may also mention, in the same breath, how many photographs could not be used and give an example reason, which is normal and not a cause for alarm when several good photographs remain. If consent has not been granted, the panel explains that recognition is waiting for both consent boxes to be ticked. If there are no photographs at all, it says so directly. If photographs exist but none could be used, it says that plainly too, names the most common reason, and suggests the remedy — clear, well-lit photographs with the person centred, looking at the camera, and closer to it than anyone else. While measurements are being prepared the panel says the model is analysing the photographs, and uploads in particular can take a little while: each usable photograph takes roughly a second to measure once the model has loaded, and the first measurement after starting the dashboard carries the additional cost of loading the model itself. Please give the panel a short while to settle before concluding that something has failed, and refresh your understanding from its wording rather than from the mere passage of time.
+- Straight on
+- Slightly turned left
+- Slightly turned right
+- Smiling and neutral expressions
+- With and without glasses, if applicable
+- In more than one lighting condition, if possible
 
-Beneath the status panel are thumbnails of the saved photographs. The star button on a thumbnail makes that photograph the person’s profile picture, which is the picture shown on their card and at the head of their Life Card; the × button removes the photograph after asking you to confirm, and the file is deleted from this computer. Removing or replacing photographs keeps the face model in step automatically: measurements are rebuilt from whatever usable photographs remain, and removing the last usable photograph removes the person from the model until a good photograph is added. To add photographs you already have on the computer, use the file control beneath the gallery, which accepts several PNG, JPG or WEBP images at once. Uploaded photographs are judged by exactly the same standards as captured ones, including the treatment of other people who happen to be in the picture. A photograph with bystanders behind the subject can still enrol the subject, provided their face is plainly dominant — the largest and most central, at least four times the area of the next face — because in that case there is no real doubt about whom the photograph is of. A photograph in which two faces compete on equal terms is rejected, and the dashboard will tell you that no single main face could be identified, because guessing wrongly about whose face to store would be a serious error delivered quietly. The remedy is simply to retake or re-upload the picture with the intended person closer to the camera and the others out of the frame.
+You can capture photos with the webcam or upload PNG, JPG, JPEG, or WEBP images.
 
-## Recording a voice greeting
+### 4. Check that they are ready
 
-A family voice greeting is optional, and for some wearers and some family members it will be the most affecting part of the whole system, so please treat it as a human recording rather than as a setting. The Voice greeting tab appears only when the person’s cue level is 2 or 3, since a greeting spoken aloud belongs with reminders that already say more than a name; if you raise a person to Level 2 or 3 and save, the tab will appear, and lowering them back to Level 1 hides it again without deleting any recording. A good greeting is short, warm and unmistakable — “Hi Mum, it’s Sarah” will usually serve better than a long message — and it is worth recording two or three attempts and keeping the one that sounds most like the person on an ordinary good day.
+Look for the **Ready to recognise** badge.
 
-To record in the browser, press the Record button and allow microphone access when your browser asks, speak your greeting, and press Stop. You can listen back in the player that appears, and re-record as often as you need before saving a satisfactory attempt; the Remove button, after confirmation, deletes an unwanted greeting file from this computer. Browser recordings arrive in a form the dashboard must convert before storing them as MP3 files in the person’s folder, and that conversion uses a program called `ffmpeg`. If `ffmpeg` is not installed, the dashboard will explain that it could not convert the audio and will invite you to install `ffmpeg` or to upload an MP3 instead. Uploading is often the simpler path in any case: an MP3 file you have already recorded on a phone can be offered through the “Or upload an audio file” section, and MP3 uploads are stored directly without any conversion. Either way, the stored greeting is kept under `data/<person’s name>/voices/` alongside their photographs, and it will be played by the recognition window when that person is recognised at an eligible cue level and voice is enabled for them. A greeting is never a requirement for recognition, and a person with no recording at all will simply have their reminder spoken by the computer’s voice or shown on screen.
+If it instead says **Not in face model yet**, open the **Photos** tab. It explains whether the issue is consent, missing photos, blur, lighting, face size, or multiple faces with no clear main subject.
 
-## The Reminders page
+### 5. Optional: add a voice greeting
 
-The Reminders page, reached from the sidebar, concerns how reminders should behave in general rather than how they should read for one particular person. Please read this section with one caveat in mind, because honesty about the prototype’s present state will save you confusion later. The settings on this page are saved by the dashboard, and they describe the wearer’s preferences for text size, speech, timing and quietness. At the time of writing, the separate recognition demonstration window still uses its own speech and timing behaviour — its on-screen quiet mode is toggled with the `p` key, for instance — so changing the speech rate here will not yet audibly change that window’s voice. Think of this page as recording the household’s settled preferences for how reminders should feel, in advance of the recognition display being brought fully under its control.
+The **Voice greeting** tab appears at cue level 2 or 3.
 
-Within that understanding, the page is organised into three groups. Under “Output & accessibility” you choose the default cue level offered for reminders, the language preference, and the on-screen text size in three steps from normal through large to extra-large, for a wearer who may need large, high-contrast type. You also set the speech rate in words per minute and the volume on a scale from nought to one hundred, and you may switch on quiet mode, which shows reminders on screen without spoken audio; quiet mode is the right choice in public, in a shared room, or whenever the wearer simply prefers not to be spoken to by a machine. Under “Timing” you set the default cooldown in seconds, which is how long Smaran waits before reminding the wearer about the same person again; a short cooldown suits brief encounters, while a longer one protects against repetition during a long visit, and values between five seconds and an hour are accepted. Under “Data retention” you set, in days, how long non-essential records should be kept as a matter of policy. That retention figure is a recorded intention rather than an automatic cleaning process — the dashboard does not yet purge records on its own schedule — so periodic deletion by a caregiver remains part of responsible use, as the Privacy page section below explains.
+You can:
 
-## The Privacy & consent page
+- Record a greeting such as “Hi Mum, it’s Sarah”
+- Upload an existing MP3
+- Remove an old greeting
 
-The Privacy & consent page exists so that consent and deletion never depend on anyone’s memory. It opens with a notice that your enrolled people’s face measurements are sensitive biometric data, that storing measurements instead of photographs does not make them anonymous, and that consent must be recorded before anyone is enrolled — which is why the dashboard creates measurements automatically only after granted consent and removes them when consent is withdrawn. Beneath the notice, summary counts show how many people are enrolled, how many have consent granted or pending, and what the current retention setting is. The consent records table then lists every person with their consent status, whether the face model currently holds measurements for them and how many, who recorded their consent, the date it was recorded, and whether they are active or paused. Clicking a person’s name in the table takes you to their Life Card, where consent can be corrected. If the table is empty, the page says so and invites you to the People page, because consent details are created when Life Cards are created and edited.
+Browser recordings are converted to MP3 using `ffmpeg`. If `ffmpeg` is not installed, upload an MP3 instead.
 
-The page ends with a danger zone containing a single, consequential control: “Delete all people”. Pressing it asks for confirmation in unmistakable terms, because confirming removes every Life Card and profile photograph — and, by extension, the associated enrolment photographs, voice greetings and face measurements — from this computer, with no possibility of undo. That control is appropriate when a demonstration is finished and its volunteers’ data should be cleared, or when a household stops using the system altogether. It is not a tidying-up button, and the far more common remedy for a single person leaving is to withdraw their consent on their Life Card, or to delete just that person. A short retention summary on the same page reminds you where records physically live: Life Cards and settings in the local database at `data/memory_cues.db`, and each person’s files in their own folder under `data/`, categorized as `photos/`, `pfp/` and `voices/`. Those folders are deleted together with the person they belong to.
+## Life Card tabs
 
-## If something does not behave as described
+| Tab | What it is for |
+|---|---|
+| **Life Card** | Edit the name, relationship, memory cue, cue level, photo, language, and active/paused status |
+| **Consent** | Record or withdraw consent |
+| **Camera** | Capture enrolment photos with live guidance |
+| **Photos** | Upload, view, delete, or select enrolment photos |
+| **Voice greeting** | Record, upload, or remove a greeting; visible at level 2 and above |
 
-If the page you expect does not load at all, first confirm that the dashboard is still running in its terminal window and that you opened the exact address it printed; a closed terminal, or an address typed with a similar-looking name, is the usual explanation, and a conflicting program already using the port will be reported in the terminal. If uploaded photographs seem to take a long time, remember that uploads are measured while you wait, that the first measurement after starting Smaran also carries the cost of loading the face model, and that the status panel on the Photos tab is polling for the result of background preparation after camera captures — a few seconds of patience on a modest laptop is normal behaviour rather than a hang. If a person stays at “Not in face model yet”, work through the causes in the order the dashboard presents them: confirm that both consent boxes are ticked and saved, confirm that usable photographs exist and read the reasons given for any that were skipped, and confirm that the face software was installed during setup, since without it the dashboard deliberately continues to work for Life Cards and photographs while reporting that nobody can be embedded. If camera captures work but the live checklist never becomes available, that same missing face software is the likely cause, and capturing anyway remains possible. If a voice recording fails with a conversion message, install `ffmpeg` or upload an MP3 greeting. If the recognition window later refuses to recognise a person whom the dashboard calls ready, remember that the dashboard camera never recognised anyone in the first place, that the person must be active as well as ready for the separate recognition window to consider them, and that the recognition guide explains how to read that window’s silence.
+## Using the camera
 
-## For the person who set this computer up
+Click **Enable camera** and allow browser camera access.
 
-The remainder of this guide is written for the person helping a viewer run Smaran, rather than for the caregiver using it day to day, and a caregiver who is comfortable with the sections above already knows everything the dashboard asks of them. A few behaviours are worth stating plainly for whoever performs the installation. The launcher at the top of the project, `run.sh`, starts the dashboard with the project’s `.venv` interpreter when one exists, and the dashboard itself re-starts under that interpreter if it was launched with a Python lacking the project’s libraries. The face measurements behind automatic enrolment are produced by `face-recognition/dashboard_bridge.py`, which the dashboard runs as a separate program using whichever project interpreter can import the face software; if none can, the dashboard continues to function while reporting that enrolment is unavailable, and the remedy is to install `dashboard/requirements.txt` or `face-recognition/requirements.txt` into the relevant environment and then re-save a photograph or consent. Enrolment is triggered synchronously by uploads and consent profile changes, in the background after camera captures, and at startup for anyone with consent and photographs but no measurements yet, so there is no separate embedding step to schedule.
+While the camera is on, Smaran checks:
 
-A small number of environment settings adjust this behaviour for whoever maintains the installation, and none of them need attention in ordinary use. `DASHBOARD_HOST` and `DASHBOARD_PORT` change the local address and port, defaulting to `127.0.0.1` and `5000`, and they should be changed only with the camera-permission caution in mind. `DASHBOARD_DEBUG` enables the web framework’s debugger when set to `1`, which is a developer’s convenience and never appropriate during a demonstration with real photographs. `DASHBOARD_SECRET` supplies the session secret and defaults to a development value that a serious deployment would replace. `CAMERA_INDEX` selects a server-side camera for an older streaming view and defaults to the first camera. `SMARAN_FACE_PYTHON` names the interpreter used for the measurement subprocess when the usual candidates are unsuitable. `SMARAN_EMBED_TIMEOUT`, `SMARAN_LIVE_START_TIMEOUT` and `SMARAN_LIVE_TIMEOUT` bound, respectively, how long a measurement run may take, how long the live camera check may take to load its model on first use, and how long a single live-check frame may take before the checker is restarted; their defaults of three hundred, ninety and five seconds are chosen for the modest laptop on which Smaran was measured.
+- A face is in frame
+- There is one main face
+- The image is sharp
+- The face is large enough and fully visible
+- The lighting is suitable
 
-For completeness, the dashboard folder contains the files a maintainer would expect. `main.py` is the entry point that ensures the correct interpreter before starting the application in `dashboard.py`, which holds the pages and the camera, photograph and audio handling. `database.py` defines the local database and its records, `face_embedding.py` runs and reports the automatic measurement process, and `live_check.py` manages the persistent worker behind the camera’s live quality checklist, loading the detector model once and reusing it for successive frames. The pages themselves are templates in `templates/`, styled by the files in `static/`, and the design intentions behind them are recorded in `uidesign.md`. The shared `data/` folder at the top of the project — created on first run and excluded from version control precisely because it holds personal photographs and measurements — is the one store that both the dashboard and the recognition engine read, which is why preparing a person in the dashboard is immediately reflected in the recognition window. The main project guide explains Smaran as a whole, and the guide inside `face-recognition/` explains the recognition window that consumes what this dashboard prepares.
+A **green box** means the current view should be usable for enrolment. An amber box means something needs fixing; the checklist underneath says what.
+
+**Capture photo** becomes available when the check passes. **Capture anyway** lets you save a photo even when it fails, but the face model may still reject it afterwards.
+
+The live-check frames are analysed on this computer and are not stored. Only photos you actually capture are saved.
+
+## Photos
+
+On the **Photos** tab, the status panel tells you whether the person is in the face model and how many measurements were stored.
+
+- Click the **★** button to make a photo the profile picture.
+- Click **×** to delete a photo.
+- Deleting or replacing photos updates the face measurements automatically.
+- Photos with other people behind the subject can still work if the intended person is clearly dominant. Ambiguous group photos are rejected.
+
+Uploaded photos are checked when they are added. Camera captures are checked in the background, so the status may take a few seconds to update.
+
+## Reminders page
+
+The **Reminders** page controls general reminder preferences:
+
+| Setting | Purpose |
+|---|---|
+| Default cue level | Default amount of information shown |
+| Language | Preferred reminder language |
+| Text size | Normal, large, or extra-large |
+| Speech rate | How fast spoken reminders are read |
+| Volume | Reminder volume from 0–100 |
+| Quiet mode | Show reminders without spoken audio |
+| Cooldown | Wait time before reminding about the same person again |
+| Retention | How long non-essential records should be kept |
+
+> Some of these are saved preferences for the future reminder display. Today’s separate recognition window still uses its own speech and timing settings, so changing speech rate here may not yet change that window’s voice.
+
+## Privacy page
+
+The **Privacy & consent** page shows:
+
+- Consent status for every person
+- Who recorded each consent decision
+- Consent dates
+- How many face measurements each person has
+- Current retention setting
+
+You can delete one person from their Life Card, or use **Delete all people** on the Privacy page to remove everyone. Deletions cannot be undone.
+
+## Storage
+
+All data stays under the repository’s `data/` folder:
+
+```text
+data/
+├── memory_cues.db
+└── <person name>/
+    ├── photos/
+    ├── pfp/
+    └── voices/
+```
+
+That folder contains personal photos, recordings, and biometric face measurements. It is ignored by Git and should not be shared.
+
+## Configuration
+
+These environment variables are only needed occasionally:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `DASHBOARD_HOST` | `127.0.0.1` | Address the dashboard binds to |
+| `DASHBOARD_PORT` | `5000` | Port |
+| `DASHBOARD_DEBUG` | `0` | Set to `1` for the Flask debugger |
+| `DASHBOARD_SECRET` | built-in dev value | Flask session secret |
+| `CAMERA_INDEX` | `0` | Server-side camera index |
+| `SMARAN_FACE_PYTHON` | auto-detected | Python used for face enrolment |
+| `SMARAN_EMBED_TIMEOUT` | `300` | Maximum enrolment time in seconds |
+| `SMARAN_LIVE_START_TIMEOUT` | `90` | Time allowed for the live camera check to start |
+| `SMARAN_LIVE_TIMEOUT` | `5` | Time allowed for one live camera check |
+
+The default data location can be changed with `DASHBOARD_DATA_DIR`.
+
+## Troubleshooting
+
+**The page will not load**
+Make sure `./run.sh` is still running and open the exact address printed in the terminal.
+
+**The camera does not work**
+Open the `127.0.0.1` address, allow camera access from the browser address bar, then click **Enable camera** again.
+
+**Someone stays “Not in face model yet”**
+Check that both consent boxes are ticked, usable photos exist, and the face-recognition packages were installed.
+
+**A photo was skipped**
+The Photos tab gives the reason — usually blur, darkness, distance, no face, or no single main face. Retake it closer, sharper, and better lit.
+
+**Voice recording fails**
+Install `ffmpeg`, or upload an MP3 greeting instead.
+
+## Project structure
+
+```text
+dashboard/
+├── main.py
+├── dashboard.py
+├── database.py
+├── face_embedding.py
+├── live_check.py
+├── templates/
+├── static/
+├── tests/
+└── uidesign.md
+```
+
+For recognition itself, see [`../face-recognition/README.md`](../face-recognition/README.md).
