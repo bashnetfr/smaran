@@ -7,34 +7,15 @@
     <h1>People</h1>
     <p>Each person has a Life Card. When they are confidently recognised, the wearer sees a calm, familiar reminder.</p>
   </div>
-  <a class="btn btn-add" href="{{ url_for('add_person') }}">+ Add a person</a>
+  <div class="btn-row">
+    <a class="btn btn-secondary" href="{{ url_for('camera') }}">Open camera</a>
+    <a class="btn btn-add" href="{{ url_for('add_person') }}">+ Add a person</a>
+  </div>
 </div>
 
 <div class="content-grid">
-  <!-- Left column: live camera + people list -->
+  <!-- Left column: people list -->
   <div class="left-col stack">
-    <section class="camera-card" aria-label="Live camera">
-      <div class="camera-head">
-        <span class="camera-title">Live view</span>
-        <div class="camera-head-actions">
-          {% if selected %}
-            <button class="btn btn-secondary btn-sm" type="button"
-                    data-capture-photo data-person-id="{{ selected['id'] }}">
-              Capture photo
-            </button>
-          {% endif %}
-          <button class="btn btn-secondary btn-sm" type="button" data-camera-start>Enable camera</button>
-          <span class="camera-badge" data-camera-badge>Camera off</span>
-        </div>
-      </div>
-      <div class="camera-view">
-        <video data-webcam autoplay muted playsinline></video>
-      </div>
-      <p class="camera-hint" data-camera-hint aria-live="polite">
-        Camera is off. Click “Enable camera” and allow access when your browser asks.
-      </p>
-    </section>
-
     <section aria-label="Enrolled people">
       <div class="section-head">
         <h2>People</h2>
@@ -262,7 +243,7 @@
           {% endfor %}
         </div>
         <p class="thumb-empty" data-gallery-empty {{ 'style=display:none' if enrolment_photos }}>
-          No enrolment photos yet. Use “Capture photo” on the live view or upload below.
+          No enrolment photos yet. Use the Camera tab to capture photos or upload below.
         </p>
 
         <form class="upload-row" method="post" enctype="multipart/form-data"

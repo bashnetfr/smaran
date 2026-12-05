@@ -12,10 +12,12 @@ locally so a face model can be trained later.
 ## Features
 
 - **People / Life Cards** — add, edit, pause, and delete people.
-- **Live camera card** — browser webcam via `getUserMedia` (with permission prompt).
-- **Enrolment photos** — capture frames from the webcam or upload multiple photos,
-  stored in `data/enrolment/` for future model training; pick any photo as the
-  profile picture.
+- **Camera tab** — a dedicated live camera page using the browser webcam via
+  `getUserMedia` (with permission prompt). Captures are written to the local
+  database and stored under `data/enrolment/`.
+- **Enrolment photos** — capture frames from the camera tab or upload multiple
+  photos, stored in `data/enrolment/` for future model training; pick any photo
+  as the profile picture.
 - **Voice greetings** — record a short message with the microphone or upload audio,
   stored in `data/voices/`.
 - **Cue levels** — level 1 (name only), level 2 (name + relationship),

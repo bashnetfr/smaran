@@ -214,6 +214,25 @@ def people():
     )
 
 
+@app.route("/camera")
+def camera():
+    rows = db.list_people()
+    selected_id = request.args.get("person", type=int)
+    selected = next((row for row in rows if row["id"] == selected_id), None)
+    if selected is None and rows:
+        selected = rows[0]
+    enrolment_photos = db.list_enrolment_photos(selected["id"]) if selected else []
+    return render_template(
+        "camera.html",
+        active_page="camera",
+        people=rows,
+        selected=selected,
+        enrolment_photos=enrolment_photos,
+        stats=db.get_stats(),
+        settings=db.get_settings(),
+    )
+
+
 @app.route("/people/new", methods=["GET", "POST"])
 def add_person():
     if request.method == "POST":

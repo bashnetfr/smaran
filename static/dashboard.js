@@ -130,15 +130,50 @@
     }
   }
 
-  function appendCapturedThumb(data) {
+  function appendCapturedThumb(data, personId) {
     const gallery = document.querySelector("[data-enrolment-gallery]");
     if (!gallery) return;
+
     const wrap = document.createElement("div");
     wrap.className = "thumb";
+    wrap.setAttribute("data-photo-id", data.id);
+
     const img = document.createElement("img");
     img.src = data.url;
-    img.alt = "Enrolment photo";
+    img.alt = "Captured photo";
     wrap.appendChild(img);
+
+    const actions = document.createElement("div");
+    actions.className = "thumb-actions";
+
+    const primaryForm = document.createElement("form");
+    primaryForm.method = "post";
+    primaryForm.action = "/people/" + personId + "/photos/" + data.id + "/primary";
+    const primaryButton = document.createElement("button");
+    primaryButton.className = "thumb-btn";
+    primaryButton.type = "submit";
+    primaryButton.title = "Use as profile photo";
+    primaryButton.setAttribute("aria-label", "Use as profile photo");
+    primaryButton.textContent = "★";
+    primaryForm.appendChild(primaryButton);
+
+    const deleteForm = document.createElement("form");
+    deleteForm.method = "post";
+    deleteForm.action = "/people/" + personId + "/photos/" + data.id + "/delete";
+    deleteForm.addEventListener("submit", function (event) {
+      if (!window.confirm("Remove this photo?")) event.preventDefault();
+    });
+    const deleteButton = document.createElement("button");
+    deleteButton.className = "thumb-btn danger";
+    deleteButton.type = "submit";
+    deleteButton.title = "Delete photo";
+    deleteButton.setAttribute("aria-label", "Delete photo");
+    deleteButton.textContent = "×";
+    deleteForm.appendChild(deleteButton);
+
+    actions.appendChild(primaryForm);
+    actions.appendChild(deleteForm);
+    wrap.appendChild(actions);
     gallery.appendChild(wrap);
 
     const empty = document.querySelector("[data-gallery-empty]");
@@ -174,8 +209,8 @@
         .then(function (response) { return response.json(); })
         .then(function (data) {
           if (data.ok) {
-            appendCapturedThumb(data);
-            if (status) status.textContent = "Photo captured and saved (" + data.count + " total).";
+            appendCapturedThumb(data, personId);
+            if (status) status.textContent = "Photo captured and saved to the local database (" + data.count + " total).";
           } else if (status) {
             status.textContent = data.error || "Could not save the photo.";
           }

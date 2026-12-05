@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Camera{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Caregiver dashboard</p>
+    <h1>Camera</h1>
+    <p>Capture photos for the person you are enrolling. Every capture is saved to the local database and stored on this computer.</p>
+  </div>
+  {% if people %}
+    <form class="camera-person-picker" method="get" action="{{ url_for('camera') }}">
+      <label for="camera-person">Photos for</label>
+      <select id="camera-person" name="person" onchange="this.form.submit()">
+        {% for person in people %}
+          <option value="{{ person['id'] }}" {{ 'selected' if selected and selected['id'] == person['id'] }}>
+            {{ person['preferred_name'] }}
+          </option>
+        {% endfor %}
+      </select>
+    </form>
+  {% endif %}
+</div>
+
+<div class="camera-page">
+  <section class="camera-card" aria-label="Camera stream">
+    <div class="camera-head">
+      <span class="camera-title">Camera stream</span>
+      <div class="camera-head-actions">
+        {% if selected %}
+          <button class="btn btn-secondary btn-sm" type="button"
+                  data-capture-photo data-person-id="{{ selected['id'] }}">
+            Capture photo
+          </button>
+        {% endif %}
+        <button class="btn btn-secondary btn-sm" type="button" data-camera-start>Enable camera</button>
+        <span class="camera-badge" data-camera-badge>Camera off</span>
+      </div>
+    </div>
+    <div class="camera-view">
+      <video data-webcam autoplay muted playsinline></video>
+    </div>
+    <p class="camera-hint" data-camera-hint aria-live="polite">
+      Camera is off. Click “Enable camera” and allow access when your browser asks.
+    </p>
+  </section>
+
+  <aside class="stack">
+    {% if selected %}
+      <section class="card" aria-label="Captured photos">
+        <div class="editor-head">
+          <h2>Captured photos</h2>
+          <span class="editor-hint"><span data-photo-count>{{ enrolment_photos | length }}</span> saved</span>
+        </div>
+        <p class="card-sub">
+          Photos of {{ selected['preferred_name'] }}. Each capture creates a record in the local
+          database and a file under <code>data/enrolment/</code>.
+        </p>
+
+        <div class="thumb-grid" data-enrolment-gallery>
+          {% for ph in enrolment_photos %}
+            <div class="thumb" data-photo-id="{{ ph['id'] }}">
+              <img src="{{ url_for('enrolment_photo', photo_id=ph['id']) }}" alt="Photo of {{ selected['preferred_name'] }} {{ loop.index }}">
+              <div class="thumb-actions">
+                <form method="post" action="{{ url_for('set_primary_photo', person_id=selected['id'], photo_id=ph['id']) }}">
+                  <button class="thumb-btn" type="submit" title="Use as profile photo" aria-label="Use as profile photo">★</button>
+                </form>
+                <form method="post" action="{{ url_for('delete_enrolment_photo_route', person_id=selected['id'], photo_id=ph['id']) }}"
+                      onsubmit="return confirm('Remove this photo?');">
+                  <button class="thumb-btn danger" type="submit" title="Delete photo" aria-label="Delete photo">×</button>
+                </form>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+        <p class="thumb-empty" data-gallery-empty {% if enrolment_photos %}style="display:none"{% endif %}>
+          No photos yet. Press “Capture photo” to save the first one.
+        </p>
+
+        <p class="hint" data-capture-status aria-live="polite"></p>
+      </section>
+
+      <section class="card" aria-label="Camera tips">
+        <h2>Tips for good photos</h2>
+        <p class="card-sub">A few varied photos work better than many similar ones.</p>
+        <ul class="tips-list">
+          <li>Use even, natural light and avoid strong backlight.</li>
+          <li>Capture the face straight on, then slightly left and right.</li>
+          <li>Try with and without glasses, and with different expressions.</li>
+          <li>Keep one person in frame and remove hats or masks if possible.</li>
+        </ul>
+      </section>
+    {% else %}
+      <section class="card empty-card">
+        <h2>No people yet</h2>
+        <p class="card-sub">Add a person first, then come back here to capture their photos.</p>
+        <a class="btn btn-add" href="{{ url_for('add_person') }}">+ Add a person</a>
+      </section>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}
