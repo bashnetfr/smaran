@@ -290,6 +290,17 @@ def update_enrolment_photo_filename(photo_id: int, filename: str) -> None:
         connection.commit()
 
 
+def enrolment_filename_exists(filename: str) -> bool:
+    """True if any enrolment row references this file (exact path or basename)."""
+    basename = filename.rsplit("/", 1)[-1]
+    with get_connection() as connection:
+        row = connection.execute(
+            "SELECT 1 FROM enrolment_photos WHERE filename = ? OR filename LIKE ? LIMIT 1",
+            (filename, "%/" + basename),
+        ).fetchone()
+    return row is not None
+
+
 # ---------------------------------------------------------------------------
 # Settings
 # ---------------------------------------------------------------------------

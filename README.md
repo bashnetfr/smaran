@@ -14,14 +14,12 @@ locally so a face model can be trained later.
 - **People / Life Cards** — add, edit, pause, and delete people.
 - **Camera tab** — a dedicated live camera page using the browser webcam via
   `getUserMedia` (with permission prompt). Captures are mirrored, written to the
-  local database, and stored under `data/<person name>/photos/`.
+  local database, and stored directly in `data/<person name>/`.
 - **Enrolment photos** — capture frames from the camera tab or upload multiple
-  photos, stored in `data/<person name>/photos/` for future model training; pick
-  any photo as the profile picture. Deletions ask via an in-page dialog.
-- **Profile pictures** — uploads from the Life Card editor are stored under
-  `data/<person name>/pfp/`.
-- **Voice greetings** — record a short message with the microphone or upload audio,
-  stored in `data/<person name>/voices/`.
+  photos, stored in `data/<person name>/` for future model training; pick any
+  photo as the profile picture. Deletions ask via an in-page dialog.
+- **Profile pictures & voice greetings** — uploads from the Life Card editor and
+  recorded greetings are stored in the same `data/<person name>/` folder.
 - **Cue levels** — level 1 (name only), level 2 (name + relationship),
   level 3 (name + relationship + memory cue), with a live preview.
 - **Reminders** — default cue level, text size, speech rate, volume, cooldown,
@@ -95,9 +93,10 @@ contain personal data.
 
 ## Privacy
 
-- All photos, voice clips, and Life Cards are stored locally in `data/`, grouped
-  per person as `data/<preferred name>/photos/`, `.../pfp/`, and `.../voices/`
-  (renaming a person renames their folder).
-- Deleting a person removes their whole `data/<preferred name>/` folder.
+- All photos and voice clips are stored locally in one folder per person,
+  `data/<preferred name>/` (renaming a person renames their folder). Life Cards
+  are in the local SQLite database.
+- Deleting a person in the dashboard deletes their whole
+  `data/<preferred name>/` folder.
   **Delete all people** on the Privacy page removes everything.
 - Nothing is sent to a server or third party.

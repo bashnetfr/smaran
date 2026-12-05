@@ -41,11 +41,12 @@ import database as db
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
+# Legacy flat locations, kept only as migration/serving fallbacks. They are
+# intentionally not created any more: every file now lives directly inside
+# data/<person name>/.
 PHOTO_DIR = DATA_DIR / "photos"
 ENROLMENT_DIR = DATA_DIR / "enrolment"
 VOICE_DIR = DATA_DIR / "voices"
-for _directory in (PHOTO_DIR, ENROLMENT_DIR, VOICE_DIR):
-    _directory.mkdir(parents=True, exist_ok=True)
 
 ALLOWED_PHOTO_EXTENSIONS = {"png", "jpg", "jpeg", "webp"}
 ALLOWED_AUDIO_EXTENSIONS = {"webm", "ogg", "oga", "wav", "mp3", "m4a", "mp4", "aac"}
@@ -123,13 +124,12 @@ def save_audio(upload, directory: Path = VOICE_DIR) -> str | None:
 # ---------------------------------------------------------------------------
 # Per-person folders under data/
 #
-# Layout:  data/<Preferred Name>/photos/   enrolment + camera captures
-#          data/<Preferred Name>/pfp/      Life Card profile picture
-#          data/<Preferred Name>/voices/   voice greeting
-#
-# The database stores paths relative to data/, e.g. "hardik/photos/<uuid>.png".
-# Legacy flat files (data/enrolment/, data/photos/, data/voices/) are still
-# found as fallbacks and are migrated by _migrate_legacy_layout() on startup.
+# Layout:  data/<Preferred Name>/          every file for that person,
+#                                            directly inside the one folder
+# The database stores paths relative to data/, e.g. "hardik/<uuid>.png".
+# Earlier layouts (flat data/enrolment|photos|voices/, and the brief
+# data/<name>/photos|pfp|voices/ subfolders) are still found as serving
+# fallbacks and are migrated into the single folder on startup.
 # ---------------------------------------------------------------------------
 
 RESERVED_DATA_NAMES = {"photos", "enrolment", "voices"}
@@ -192,8 +192,14 @@ def unique_person_folder(
     def _free(candidate: str) -> bool:
         if candidate.lower() in taken:
             return False
-        if candidate != own_segment and (DATA_DIR / candidate).exists():
-            return False
+        if candidate != own_segment:
+            existing = DATA_DIR / candidate
+            # An existing folder with files belongs to somebody else; an
+            # empty one (e.g. just created for this person) may be adopted.
+            if existing.is_dir() and any(path.is_file() for path in existing.rglob("*")):
+                return False
+            if existing.exists() and not existing.is_dir():
+                return False
         return True
 
     if _free(base):
@@ -214,20 +220,21 @@ def person_folder_segment(person) -> str:
     return unique_person_folder(person["preferred_name"], person["id"])
 
 
-def person_subdir(person, subfolder: str) -> Path:
-    directory = DATA_DIR / person_folder_segment(person) / subfolder
+def person_dir(person) -> Path:
+    """The person's single data folder, created if it does not exist yet."""
+    directory = DATA_DIR / person_folder_segment(person)
     directory.mkdir(parents=True, exist_ok=True)
     return directory
 
 
-def _data_candidates(relative: str | None, person=None, subfolder: str | None = None) -> list[Path]:
+def _data_candidates(relative: str | None, person=None) -> list[Path]:
     """Possible on-disk locations for a stored path, newest layout first."""
     if not relative:
         return []
     basename = relative.rsplit("/", 1)[-1]
     candidates = [DATA_DIR / relative]
-    if person is not None and subfolder:
-        candidates.append(DATA_DIR / person_folder_segment(person) / subfolder / basename)
+    if person is not None:
+        candidates.append(DATA_DIR / person_folder_segment(person) / basename)
     if "/" not in relative:
         candidates.extend([ENROLMENT_DIR / relative, PHOTO_DIR / relative, VOICE_DIR / relative])
     unique: list[Path] = []
@@ -237,8 +244,8 @@ def _data_candidates(relative: str | None, person=None, subfolder: str | None = 
     return unique
 
 
-def _resolve_data_path(relative: str | None, person=None, subfolder: str | None = None) -> Path | None:
-    for candidate in _data_candidates(relative, person, subfolder):
+def _resolve_data_path(relative: str | None, person=None) -> Path | None:
+    for candidate in _data_candidates(relative, person):
         if candidate.is_file():
             return candidate
     return None
@@ -268,22 +275,17 @@ def remove_data_file(relative: str | None) -> None:
 
 
 def remove_photo(filename: str | None) -> None:
-    """Remove a profile-picture file.
+    """Remove a standalone profile-picture file.
 
-    Only pfp/ files are deleted here: a profile picture promoted from the
-    enrolment gallery still lives in photos/ and must survive profile changes.
+    A profile picture promoted from the enrolment gallery is referenced by an
+    enrolment row, so it is kept here and only deleted with that gallery photo
+    (or when the whole person/folder is deleted).
     """
-    if not filename:
+    if not filename or "/photos/" in filename:
         return
-    if "/pfp/" in filename or filename.startswith("pfp/"):
-        remove_data_file(filename)
-    elif "/" not in filename:
-        legacy = PHOTO_DIR / filename
-        try:
-            if legacy.is_file():
-                legacy.unlink()
-        except OSError:
-            pass
+    if db.enrolment_filename_exists(filename):
+        return
+    remove_data_file(filename)
 
 
 def remove_enrolment_photo(filename: str | None) -> None:
@@ -311,67 +313,75 @@ def existing_enrolment_photos(person_id: int) -> list:
     person = db.get_person(person_id)
     photos = []
     for row in db.list_enrolment_photos(person_id):
-        candidates = _data_candidates(row["filename"], person, "photos")
+        candidates = _data_candidates(row["filename"], person)
         if any(candidate.is_file() for candidate in candidates):
             photos.append(row)
     return photos
 
 
 def _migrate_legacy_layout() -> None:
-    """Move flat data/photos|enrolment|voices files into per-person folders.
+    """Move every file into the person's single data/<name>/ folder.
 
-    Idempotent: rows already storing "<name>/<subfolder>/<file>" are untouched.
+    Handles both earlier layouts: flat data/photos|enrolment|voices/ files and
+    data/<name>/photos|pfp|voices/ subfolders. Idempotent: paths already
+    stored as "<name>/<file>" are untouched.
     """
     people = sorted(db.list_people(), key=lambda row: row["id"])
     for person in people:
         segment = _person_segment_from_refs(person) or unique_person_folder(
             person["preferred_name"], person["id"]
         )
+        person_folder = DATA_DIR / segment
         mapping: dict[str, str] = {}
-        for enrolment in db.list_enrolment_photos(person["id"]):
-            filename = enrolment["filename"]
-            if "/" in filename:
-                continue
-            new_relative = f"{segment}/photos/{filename}"
-            source = ENROLMENT_DIR / filename
+
+        def _flatten(stored: str, legacy_dirs: tuple[Path, ...]) -> str:
+            """Move one stored file into the person folder; return new path."""
+            basename = stored.rsplit("/", 1)[-1]
+            new_relative = f"{segment}/{basename}"
+            if stored == new_relative:
+                return new_relative
+            source = DATA_DIR / stored
+            if not source.is_file():
+                for legacy_dir in legacy_dirs:
+                    candidate = legacy_dir / basename
+                    if candidate.is_file():
+                        source = candidate
+                        break
             if source.is_file():
                 destination = DATA_DIR / new_relative
                 destination.parent.mkdir(parents=True, exist_ok=True)
-                source.rename(destination)
-            db.update_enrolment_photo_filename(enrolment["id"], new_relative)
-            mapping[filename] = new_relative
+                if source.resolve() != destination.resolve():
+                    source.rename(destination)
+            return new_relative
+
+        for enrolment in db.list_enrolment_photos(person["id"]):
+            new_relative = _flatten(enrolment["filename"], (ENROLMENT_DIR,))
+            if new_relative != enrolment["filename"]:
+                db.update_enrolment_photo_filename(enrolment["id"], new_relative)
+            mapping[enrolment["filename"]] = new_relative
+            mapping[enrolment["filename"].rsplit("/", 1)[-1]] = new_relative
 
         photo = person_photo_filename(person)
-        if photo and "/" not in photo:
-            if photo in mapping:
-                new_photo = mapping[photo]
-            elif (PHOTO_DIR / photo).is_file():
-                destination = DATA_DIR / segment / "pfp" / photo
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                (PHOTO_DIR / photo).rename(destination)
-                new_photo = f"{segment}/pfp/{photo}"
-            elif (ENROLMENT_DIR / photo).is_file():
-                destination = DATA_DIR / segment / "photos" / photo
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                (ENROLMENT_DIR / photo).rename(destination)
-                new_photo = f"{segment}/photos/{photo}"
-            else:
-                new_photo = f"{segment}/pfp/{photo}"
-            db.set_person_photo(person["id"], new_photo)
+        if photo:
+            new_photo = mapping.get(photo) or _flatten(photo, (PHOTO_DIR, ENROLMENT_DIR))
+            if new_photo != photo:
+                db.set_person_photo(person["id"], new_photo)
 
         fresh = db.get_person(person["id"])
         voice = _person_voice_filename(fresh) if fresh is not None else None
-        if voice and "/" not in voice:
-            source = VOICE_DIR / voice
-            if source.is_file():
-                destination = DATA_DIR / segment / "voices" / voice
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                source.rename(destination)
-            db.set_person_voice(
-                person["id"],
-                f"{segment}/voices/{voice}",
-                bool(fresh["voice_enabled"]) if fresh is not None else False,
-            )
+        if voice:
+            new_voice = _flatten(voice, (VOICE_DIR,))
+            if new_voice != voice:
+                db.set_person_voice(
+                    person["id"], new_voice, bool(fresh["voice_enabled"]) if fresh else False
+                )
+
+        # Drop the old subfolders once they are empty.
+        for subfolder in ("photos", "pfp", "voices"):
+            try:
+                (person_folder / subfolder).rmdir()
+            except OSError:
+                pass
 
 
 def rename_person_folder(old_person, new_name: str) -> None:
@@ -431,9 +441,9 @@ def _person_form_payload(
 ) -> tuple[dict, str | None, str | None]:
     """Build a person payload and work out photo add/remove actions.
 
-    A newly uploaded profile picture is saved under
-    data/<person folder>/pfp/; the payload then stores that data-relative
-    path (e.g. "hardik/pfp/<uuid>.png").
+    A newly uploaded profile picture is saved directly inside
+    data/<person folder>/; the payload then stores that data-relative
+    path (e.g. "hardik/<uuid>.png").
     """
     payload = {
         "preferred_name": request.form.get("preferred_name", ""),
@@ -460,11 +470,11 @@ def _person_form_payload(
             segment = person_folder_segment(person)
         else:
             segment = unique_person_folder(payload["preferred_name"])
-        pfp_dir = DATA_DIR / segment / "pfp"
+        pfp_dir = DATA_DIR / segment
         pfp_dir.mkdir(parents=True, exist_ok=True)
         saved_name = save_photo(upload, pfp_dir)
         if saved_name:
-            new_photo = f"{segment}/pfp/{saved_name}"
+            new_photo = f"{segment}/{saved_name}"
     old_photo_to_remove = None
     if new_photo:
         payload["photo_path"] = new_photo
@@ -494,6 +504,8 @@ def people():
         selected = next((row for row in rows if row["id"] == selected_id), None)
     if selected is None and rows:
         selected = rows[0]
+    if selected is not None:
+        person_dir(selected)
     enrolment_photos = existing_enrolment_photos(selected["id"]) if selected else []
     return render_template(
         "people.html",
@@ -513,6 +525,8 @@ def camera():
     selected = next((row for row in rows if row["id"] == selected_id), None)
     if selected is None and rows:
         selected = rows[0]
+    if selected is not None:
+        person_dir(selected)
     enrolment_photos = existing_enrolment_photos(selected["id"]) if selected else []
     return render_template(
         "camera.html",
@@ -538,8 +552,7 @@ def add_person():
         else:
             created = db.get_person(person_id)
             if created is not None:
-                for subfolder in ("photos", "pfp", "voices"):
-                    person_subdir(created, subfolder)
+                person_dir(created)
             flash(f"{payload['preferred_name']} was added.", "success")
             return redirect(url_for("people", person=person_id))
     return render_template(
@@ -614,10 +627,9 @@ def photo(person_id: int):
         abort(404)
     filename = person_photo_filename(person)
     if filename:
-        for subfolder in ("pfp", "photos"):
-            target = _resolve_data_path(filename, person, subfolder)
-            if target is not None:
-                return send_from_directory(target.parent, target.name, max_age=86400)
+        target = _resolve_data_path(filename, person)
+        if target is not None:
+            return send_from_directory(target.parent, target.name, max_age=86400)
     return Response(avatar_svg(person["preferred_name"]), mimetype="image/svg+xml")
 
 
@@ -635,11 +647,11 @@ def _store_enrolment_photo(person_id: int, upload) -> int | None:
     if person is None:
         return None
     segment = person_folder_segment(person)
-    directory = person_subdir(person, "photos")
+    directory = person_dir(person)
     filename = save_photo(upload, directory)
     if not filename:
         return None
-    relative = f"{segment}/photos/{filename}"
+    relative = f"{segment}/{filename}"
     try:
         return db.add_enrolment_photo(person_id, relative)
     except Exception:
@@ -667,13 +679,13 @@ def upload_enrolment_photos(person_id: int):
     )
 
     segment = person_folder_segment(person)
-    directory = person_subdir(person, "photos")
+    directory = person_dir(person)
     saved: list[tuple[int, str]] = []
     try:
         for upload in request.files.getlist("photos"):
             filename = save_photo(upload, directory)
             if filename:
-                relative = f"{segment}/photos/{filename}"
+                relative = f"{segment}/{filename}"
                 photo_id = db.add_enrolment_photo(person_id, relative)
                 saved.append((photo_id, relative))
     except ValueError as error:
@@ -683,7 +695,7 @@ def upload_enrolment_photos(person_id: int):
     else:
         if saved:
             _promote_first_photo(person, saved[0][1])
-            flash(f"{len(saved)} photo(s) uploaded to data/{segment}/photos/.", "success")
+            flash(f"{len(saved)} photo(s) uploaded to data/{segment}/.", "success")
         else:
             flash("Choose at least one image to upload.", "error")
     return redirect(destination)
@@ -719,7 +731,7 @@ def enrolment_photo(photo_id: int):
     if row is None:
         abort(404)
     person = db.get_person(row["person_id"])
-    target = _resolve_data_path(row["filename"], person, "photos")
+    target = _resolve_data_path(row["filename"], person)
     if target is None:
         abort(404)
     return send_from_directory(target.parent, target.name, max_age=86400)
@@ -775,11 +787,11 @@ def _person_voice_filename(person) -> str | None:
 
 def _replace_voice(person, upload) -> str:
     segment = person_folder_segment(person)
-    directory = person_subdir(person, "voices")
+    directory = person_dir(person)
     filename = save_audio(upload, directory)
     if not filename:
         raise ValueError("No audio was received.")
-    relative = f"{segment}/voices/{filename}"
+    relative = f"{segment}/{filename}"
     old = _person_voice_filename(person)
     db.set_person_voice(person["id"], relative, True)
     remove_voice(old)
@@ -831,7 +843,7 @@ def voice(person_id: int):
     if person is None:
         abort(404)
     filename = _person_voice_filename(person)
-    target = _resolve_data_path(filename, person, "voices") if filename else None
+    target = _resolve_data_path(filename, person) if filename else None
     if target is None:
         abort(404)
     extension = filename.rsplit(".", 1)[-1].lower()

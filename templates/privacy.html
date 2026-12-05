@@ -78,7 +78,7 @@
   <p class="card-sub">Current setting: <strong>{{ s['data_retention_days'] }} days</strong>. Change it on the <a href="{{ url_for('reminders') }}">Reminders</a> page.</p>
   <ul style="margin: 0; padding-left: 20px; color: var(--muted); font-size: 14px;">
     <li>Records live in the local SQLite database <code>data/memory_cues.db</code>.</li>
-    <li>Each person's files live in <code>data/&lt;name&gt;/</code> (<code>photos/</code>, <code>pfp/</code>, <code>voices/</code>) and are deleted with the person.</li>
+    <li>Each person's files all live together in <code>data/&lt;name&gt;/</code> and that folder is deleted with the person.</li>
     <li>Unknown visitors are never enrolled, identified, or stored.</li>
     <li>Continuous video recording is not part of this prototype.</li>
   </ul>
