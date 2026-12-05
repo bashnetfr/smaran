@@ -121,15 +121,48 @@ def main():
     ap.add_argument("--camera", type=int, default=0)
     ap.add_argument("--no-voice", action="store_true")
     ap.add_argument("--debug", action="store_true", help="show status and scores")
+    ap.add_argument("--dashboard", action="store_true",
+                    help="use the dashboard gallery (shared data/ DB, embeddings from dashboard_bridge.py)")
+    ap.add_argument("--no-window", action="store_true",
+                    help="no OpenCV window; print recognitions instead (headless)")
     args = ap.parse_args()
 
     cfg = common.load_config()
-    con = common.connect()
-    people = common.load_people(con)
-    gallery = common.load_gallery(con)
-    if not gallery:
-        raise SystemExit("Nobody enrolled yet. Run enroll.py first.")
-    print(f"{len(gallery)} enrolled | threshold {cfg['match_threshold']} | margin {cfg['margin']}")
+    if args.dashboard:
+        import dashboard_bridge as bridge
+
+        dashdb = bridge._dashdb()
+        dashdb.init_db()
+        rows = {row["id"]: row for row in dashdb.list_people()}
+        people = {
+            pid: {
+                "name": row["preferred_name"],
+                "relationship": row["relationship"] or "",
+                "memory_cue": row["memory_cue"] or "",
+                "cue_level": row["cue_level"],
+                "voice_enabled": bool(row["voice_enabled"]),
+            }
+            for pid, row in rows.items()
+        }
+        gallery = {
+            pid: arr
+            for pid, arr in bridge.load_dashboard_gallery().items()
+            if pid in rows and rows[pid]["active"]
+        }
+        if not gallery:
+            raise SystemExit(
+                "Dashboard gallery is empty. Run dashboard_bridge.py first "
+                "(dashboard photos -> embeddings)."
+            )
+        source = "dashboard gallery"
+    else:
+        con = common.connect()
+        people = common.load_people(con)
+        gallery = common.load_gallery(con)
+        if not gallery:
+            raise SystemExit("Nobody enrolled yet. Run enroll.py first.")
+        source = "CLI enrolment DB"
+    print(f"{len(gallery)} enrolled ({source}) | threshold {cfg['match_threshold']} | margin {cfg['margin']}")
 
     app = common.load_face_app()
     recognizer = Recognizer(app, gallery, cfg)
@@ -161,6 +194,10 @@ def main():
 
             if recognizer.seq != seen_seq:
                 seen_seq = recognizer.seq
+                if args.no_window and args.debug and res.get("status") not in (None, "none"):
+                    print(f"[{res.get('status')}] best={res.get('best', 0):.2f} "
+                          f"second={res.get('second', 0):.2f} {recognizer.last_ms:.0f}ms "
+                          f"{res.get('reason', '')}", flush=True)
                 pid = confirmer.update(res, now, paused)
                 if pid is not None:
                     person = people[pid]
@@ -185,16 +222,18 @@ def main():
                     dbg += f" ({res['reason']})"
                 cv2.putText(view, dbg, (10, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 0), 1)
 
-            cv2.imshow("Memory Cue Mini", view)
-            key = cv2.waitKey(1) & 0xFF
-            if key == ord("q"):
-                break
-            if key == ord("p"):
-                paused = not paused
+            if not args.no_window:
+                cv2.imshow("Memory Cue Mini", view)
+                key = cv2.waitKey(1) & 0xFF
+                if key == ord("q"):
+                    break
+                if key == ord("p"):
+                    paused = not paused
     finally:
         recognizer.halt.set()
         cam.release()
-        cv2.destroyAllWindows()
+        if not args.no_window:
+            cv2.destroyAllWindows()
 
 
 if __name__ == "__main__":

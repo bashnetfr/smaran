@@ -12,6 +12,10 @@ this again after adding photos in the dashboard.
     .venv/bin/python face-recognition/dashboard_bridge.py
     .venv/bin/python face-recognition/dashboard_bridge.py --person-id 42
     .venv/bin/python face-recognition/dashboard_bridge.py --data-dir ../data
+
+Also importable: ``load_dashboard_gallery()`` returns
+{dashboard_person_id: (n, 512) array} for the live engine (run.py
+--dashboard).
 """
 import argparse
 import os
@@ -22,25 +26,6 @@ FACE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = FACE_DIR.parent if FACE_DIR.name == "face-recognition" else FACE_DIR
 DASHBOARD_DIR = REPO_ROOT / "dashboard"
 
-
-def _parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Generate face embeddings from dashboard enrolment photos."
-    )
-    parser.add_argument(
-        "--data-dir",
-        help="Shared data directory (default: <repo>/data, or $DASHBOARD_DATA_DIR)",
-    )
-    parser.add_argument(
-        "--person-id", type=int, help="Only enrol this dashboard person id"
-    )
-    return parser.parse_args()
-
-
-ARGS = _parse_args()
-if ARGS.data_dir:
-    os.environ["DASHBOARD_DATA_DIR"] = ARGS.data_dir
-
 sys.path.insert(0, str(FACE_DIR))
 sys.path.insert(0, str(DASHBOARD_DIR))
 
@@ -48,7 +33,15 @@ import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 
 import common  # noqa: E402
-import database as dashdb  # noqa: E402
+
+
+def _dashdb():
+    """Import the dashboard database layer (honours $DASHBOARD_DATA_DIR)."""
+    if "database" not in sys.modules:
+        import database as dashdb
+
+        return dashdb
+    return sys.modules["database"]
 
 
 def embed_photo(app, path: Path, cfg: dict) -> tuple[bytes | None, str]:
@@ -68,6 +61,7 @@ def embed_photo(app, path: Path, cfg: dict) -> tuple[bytes | None, str]:
 
 def load_dashboard_gallery(model_name: str = common.MODEL_NAME) -> dict:
     """{dashboard_person_id: (n, 512) array} from the dashboard database."""
+    dashdb = _dashdb()
     grouped: dict[int, list[np.ndarray]] = {}
     for row in dashdb.list_embeddings(model_name=model_name):
         grouped.setdefault(row["person_id"], []).append(
@@ -76,11 +70,26 @@ def load_dashboard_gallery(model_name: str = common.MODEL_NAME) -> dict:
     return {pid: np.stack(values) for pid, values in grouped.items() if values}
 
 
-def main() -> int:
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Generate face embeddings from dashboard enrolment photos."
+    )
+    parser.add_argument(
+        "--data-dir",
+        help="Shared data directory (default: <repo>/data, or $DASHBOARD_DATA_DIR)",
+    )
+    parser.add_argument(
+        "--person-id", type=int, help="Only enrol this dashboard person id"
+    )
+    args = parser.parse_args(argv)
+    if args.data_dir:
+        os.environ["DASHBOARD_DATA_DIR"] = args.data_dir
+
+    dashdb = _dashdb()
     dashdb.init_db()
     people = dashdb.list_people()
-    if ARGS.person_id is not None:
-        people = [p for p in people if p["id"] == ARGS.person_id]
+    if args.person_id is not None:
+        people = [p for p in people if p["id"] == args.person_id]
     if not people:
         print("No dashboard people found. Add a person in the dashboard first.")
         return 1
