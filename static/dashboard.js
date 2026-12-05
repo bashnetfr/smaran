@@ -445,20 +445,14 @@
   }
 
   // -------------------------------------------------------------------------
-  // Scroll restoration: after a save/delete/upload redirect, land back where
-  // you were on the page instead of jumping to the top.
+  // Scroll restoration: only a form submission (save / delete / upload)
+  // remembers the position, so the redirect back to the same page lands
+  // where you were. Opening a new page — sidebar tab, person switch, any
+  // link — starts at the top.
   // -------------------------------------------------------------------------
   function initScrollRestoration() {
     const key = "dashboard-scroll:" + window.location.pathname;
     let target = null;
-
-    function savePosition() {
-      try {
-        window.sessionStorage.setItem(key, String(window.scrollY));
-      } catch (error) {
-        // Storage can be unavailable; scrolling still works without it.
-      }
-    }
 
     try {
       const saved = window.sessionStorage.getItem(key);
@@ -482,22 +476,42 @@
       window.addEventListener("load", restore);
     }
 
-    let scheduled = false;
-    window.addEventListener(
-      "scroll",
+    // Remember the position only when a form is being submitted.
+    document.addEventListener(
+      "submit",
       function () {
-        if (scheduled) return;
-        scheduled = true;
-        window.requestAnimationFrame(function () {
-          scheduled = false;
-          savePosition();
-        });
+        try {
+          window.sessionStorage.setItem(key, String(window.scrollY));
+        } catch (error) {
+          // Storage can be unavailable; scrolling still works without it.
+        }
       },
-      { passive: true }
+      true
     );
-    window.addEventListener("pagehide", savePosition);
-    document.addEventListener("submit", savePosition, true);
-    document.addEventListener("click", savePosition, true);
+
+    // Following a link to another page (or another person) is a fresh
+    // start: drop any remembered position so the new page opens at the top.
+    document.addEventListener(
+      "click",
+      function (event) {
+        if (!(event.target instanceof Element)) return;
+        const link = event.target.closest("a[href]");
+        if (!link || !link.href) return;
+        try {
+          const url = new URL(link.href, window.location.href);
+          if (
+            url.origin === window.location.origin &&
+            (url.pathname !== window.location.pathname ||
+              url.search !== window.location.search)
+          ) {
+            window.sessionStorage.removeItem(key);
+          }
+        } catch (error) {
+          // Malformed URL: leave storage alone.
+        }
+      },
+      true
+    );
   }
 
   document.addEventListener("DOMContentLoaded", function () {
