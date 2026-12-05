@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start the Memory Cue Glasses caregiver dashboard (lives in dashboard/).
+# Start the Smaran caregiver dashboard (lives in dashboard/).
 set -euo pipefail
 cd "$(dirname "$0")"
 

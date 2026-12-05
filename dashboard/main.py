@@ -1,4 +1,4 @@
-"""Entry point for Personal Memory Cue Glasses.
+"""Entry point for Smaran.
 
 Starts the local caregiver dashboard. If launched with a Python that does not
 have the project's dependencies, it re-launches itself with .venv/bin/python.

@@ -1,13 +1,14 @@
-# Memory Cue Glasses — Caregiver Dashboard
+# Smaran — Caregiver Dashboard
 
-A local-only website for caregivers to manage **Life Cards** for the Personal
-Memory Cue Glasses project. It is designed for people in the early stages of
-Alzheimer's: when a familiar person is recognised, the wearer sees a calm,
-simple reminder — a name, a relationship, and an optional shared memory.
+A local-only website for caregivers to manage **Life Cards** for the Smaran
+project. It is designed for people in the early stages of Alzheimer's: when a
+familiar person is recognised, the wearer sees a calm, simple reminder — a
+name, a relationship, and an optional shared memory.
 
-This repository contains the caregiver dashboard. Face recognition is
-intentionally **out of scope**; enrolment photos are collected and stored
-locally so a face model can be trained later.
+This folder contains the caregiver dashboard. Face recognition lives in the
+sibling `../face-recognition/` folder; enrolment photos collected here feed it
+via `face-recognition/dashboard_bridge.py`, which stores embeddings in the
+shared root `data/` database.
 
 ## Features
 

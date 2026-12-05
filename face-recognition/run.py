@@ -347,7 +347,7 @@ def main():
                 _draw_chip(view, chip_lines)
 
             if not args.no_window:
-                cv2.imshow("Memory Cue Mini", view)
+                cv2.imshow("Smaran", view)
                 key = cv2.waitKey(1) & 0xFF
                 if key == ord("q"):
                     break

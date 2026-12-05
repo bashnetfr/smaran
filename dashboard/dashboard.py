@@ -1,4 +1,4 @@
-"""Caregiver dashboard for Personal Memory Cue Glasses.
+"""Caregiver dashboard for Smaran.
 
 A local-only Flask website for managing Life Cards, reminder settings, consent,
 and profile photos. Face recognition/embeddings are intentionally out of scope.
@@ -1135,7 +1135,7 @@ def main() -> None:
     debug = os.environ.get("DASHBOARD_DEBUG", "0") == "1"
 
     print()
-    print("  Memory Cue Glasses · Caregiver Dashboard")
+    print("  Smaran · Caregiver Dashboard")
     print(f"  Running at: http://{host}:{port}")
     print("  Press CTRL+C to stop.")
     print()

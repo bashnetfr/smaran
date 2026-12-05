@@ -1,4 +1,4 @@
-"""SQLite storage for Personal Memory Cue Glasses.
+"""SQLite storage for Smaran.
 
 Stores enrolled people (Life Cards), reminder settings, and consent records.
 Face embeddings and recognition are intentionally out of scope for the

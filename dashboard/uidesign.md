@@ -1,4 +1,4 @@
-# Personal Memory Cue Glasses: Caregiver Dashboard UI Spec
+# Smaran: Caregiver Dashboard UI Spec
 
 Simple, calm, and easy to read. One main screen (**People**) with a sidebar.
 

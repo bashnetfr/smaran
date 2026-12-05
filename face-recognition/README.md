@@ -1,4 +1,4 @@
-# Memory Cue Mini
+# Smaran — Face Recognition
 
 Webcam → face detection → embedding → closed-set match → Life Card cue. Silent when unsure.
 Not a medical device; not validated on people with Alzheimer's.

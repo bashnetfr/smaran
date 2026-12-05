@@ -1,6 +1,6 @@
-# Personal Memory Cue Glasses
+# Smaran
 
-A local-only assistive prototype for people in the early stages of Alzheimer's:
+Smaran is a local-only assistive prototype for people in the early stages of Alzheimer's:
 a camera recognises a small, closed set of consented familiar people and shows
 a calm reminder (a caregiver-written **Life Card** — name, relationship, memory
 cue), staying silent when unsure. See

@@ -1,4 +1,4 @@
-"""Shared config, database, matching rules and quality gate for Memory Cue Mini."""
+"""Shared config, database, matching rules and quality gate for Smaran."""
 import json
 import os
 import sqlite3
