@@ -33,8 +33,11 @@ locally so a face model can be trained later.
   level 3 (name + relationship + memory cue), with a live preview.
 - **Reminders** — default cue level, text size, speech rate, volume, cooldown,
   quiet mode, language, and data retention.
-- **Privacy & consent** — consent status/date/recorded-by, local-only storage
-  notice, and a delete-all control.
+- **Consent tab** (on each Life Card) — caregiver + photo-consent tickboxes,
+  status, and recorded-by; consent is only “granted” when both are ticked, and
+  the date is always today. Missing consent is highlighted yellow.
+- **Privacy & consent** — consent records table, local-only storage notice,
+  and a delete-all control.
 - No accounts, no cloud, no telemetry. Everything stays on this computer.
 
 ## Requirements

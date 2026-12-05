@@ -496,6 +496,17 @@ details.extra > summary:focus-visible { outline-color: rgba(31, 111, 107, 0.45);
   border-radius: var(--radius-sm);
   padding: 12px;
 }
+.consent-ticks.consent-missing {
+  background: var(--warning-soft);
+  border: 1.5px solid var(--warning);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+}
+.life-tabs a.consent-missing {
+  background: var(--warning-soft);
+  color: var(--warning);
+  box-shadow: inset 0 0 0 1.5px var(--warning);
+}
 .form-field > label { font-weight: 600; font-size: 13.5px; }
 .form-field .hint { color: var(--muted); font-size: 12px; }
 .required { color: var(--accent); }

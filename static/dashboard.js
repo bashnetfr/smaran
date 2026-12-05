@@ -584,13 +584,31 @@
   // -------------------------------------------------------------------------
   function initConsentHighlight() {
     const select = document.querySelector("#consent_status");
-    if (!select) return;
-    const field = select.closest(".form-field");
-    if (!field) return;
-    function update() {
-      field.classList.toggle("consent-missing", select.value !== "granted");
+    const ticks = Array.prototype.slice.call(
+      document.querySelectorAll("[data-consent-tick]")
+    );
+    const targets = Array.prototype.slice.call(
+      document.querySelectorAll("[data-consent-highlight]")
+    );
+    if (!select && !ticks.length) return;
+
+    function bothTicked() {
+      return ticks.length > 0 && ticks.every(function (tick) { return tick.checked; });
     }
-    select.addEventListener("change", update);
+    function update() {
+      if (select) {
+        if (bothTicked()) select.value = "granted";
+        else if (select.value === "granted" && ticks.length) select.value = "pending";
+      }
+      const granted = select ? select.value === "granted" : bothTicked();
+      targets.forEach(function (target) {
+        target.classList.toggle("consent-missing", !granted);
+      });
+    }
+    ticks.forEach(function (tick) {
+      tick.addEventListener("change", update);
+    });
+    if (select) select.addEventListener("change", update);
     update();
   }
 

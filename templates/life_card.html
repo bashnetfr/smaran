@@ -18,6 +18,7 @@
 <div class="life-layout">
   <nav class="life-tabs" aria-label="Life Card sections">
     <a href="#life-card" data-life-tab="life-card" class="active" aria-current="true">Life Card</a>
+    <a href="#consent" data-life-tab="consent" data-consent-highlight class="{{ 'consent-missing' if selected['consent_status'] != 'granted' }}">Consent</a>
     <a href="#camera" data-life-tab="camera">Camera</a>
     <a href="#photos" data-life-tab="photos">Photos</a>
     {% if selected['cue_level'] >= 2 %}<a href="#voice" data-life-tab="voice">Voice greeting</a>{% endif %}
@@ -94,7 +95,7 @@
           </div>
 
           <details class="extra">
-            <summary>Consent, status &amp; more</summary>
+            <summary>Status &amp; more</summary>
             <div class="extra-body">
               <label class="check" for="active-toggle" style="margin-bottom:14px;">
                 <input type="checkbox" id="active-toggle" name="active" {{ 'checked' if selected['active'] }}>
@@ -103,23 +104,6 @@
                   <span>Paused people are never shown to the wearer.</span>
                 </span>
               </label>
-
-              <div class="field-row">
-                <div class="form-field{{ ' consent-missing' if selected['consent_status'] != 'granted' }}">
-                  <label for="consent_status">Consent status</label>
-                  <select id="consent_status" name="consent_status">
-                    {% for status in consent_statuses %}
-                      <option value="{{ status }}" {{ 'selected' if selected['consent_status'] == status }}>{{ status | capitalize }}</option>
-                    {% endfor %}
-                  </select>
-                  <span class="hint">Consent date is always today ({{ today }}).</span>
-                </div>
-                <div class="form-field">
-                  <label for="consent_recorded_by">Consent recorded by</label>
-                  <input type="text" id="consent_recorded_by" name="consent_recorded_by"
-                         value="{{ selected['consent_recorded_by'] or '' }}" maxlength="120" placeholder="Caregiver name">
-                </div>
-              </div>
 
               <div class="form-field">
                 <label for="language">Language</label>
@@ -146,6 +130,58 @@
           </div>
         </form>
       </section>
+
+      <section class="card" id="consent" data-life-section="consent" aria-label="Consent">
+        <div class="editor-head">
+          <h2>Consent</h2>
+          {% if selected['consent_status'] == 'granted' %}<span class="badge badge-active">Granted</span>
+          {% elif selected['consent_status'] == 'declined' %}<span class="badge badge-danger">Declined</span>
+          {% elif selected['consent_status'] == 'withdrawn' %}<span class="badge badge-danger">Withdrawn</span>
+          {% else %}<span class="badge badge-warn">Pending</span>{% endif %}
+        </div>
+        <p class="card-sub">Tick both boxes to record consent for this person. The consent date is always today.</p>
+
+        <form method="post" action="{{ url_for('save_consent', person_id=selected['id']) }}">
+          <div class="form-field consent-ticks{{ '' if selected['caregiver_consent'] and selected['photo_consent'] else ' consent-missing' }}" data-consent-highlight>
+            <label class="check">
+              <input type="checkbox" name="caregiver_consent" data-consent-tick {{ 'checked' if selected['caregiver_consent'] }}>
+              <span class="check-text">
+                <strong>Caregiver consent</strong>
+                <span>I confirm the caregiver has agreed to enrol this person and manage their Life Card.</span>
+              </span>
+            </label>
+            <label class="check" style="margin-top: 10px;">
+              <input type="checkbox" name="photo_consent" data-consent-tick {{ 'checked' if selected['photo_consent'] }}>
+              <span class="check-text">
+                <strong>Photo consent</strong>
+                <span>This person has agreed to having their photos captured and stored on this device for enrolment.</span>
+              </span>
+            </label>
+          </div>
+
+          <div class="field-row">
+            <div class="form-field{{ ' consent-missing' if selected['consent_status'] != 'granted' }}" data-consent-highlight>
+              <label for="consent_status">Consent status</label>
+              <select id="consent_status" name="consent_status">
+                {% for status in consent_statuses %}
+                  <option value="{{ status }}" {{ 'selected' if selected['consent_status'] == status }}>{{ status | capitalize }}</option>
+                {% endfor %}
+              </select>
+              <span class="hint">Consent date is always today ({{ today }}).</span>
+            </div>
+            <div class="form-field">
+              <label for="consent_recorded_by">Consent recorded by</label>
+              <input type="text" id="consent_recorded_by" name="consent_recorded_by"
+                     value="{{ selected['consent_recorded_by'] or '' }}" maxlength="120" placeholder="Caregiver name">
+            </div>
+          </div>
+
+          <div class="btn-row end">
+            <button class="btn" type="submit">Save consent</button>
+          </div>
+        </form>
+      </section>
+
       <section class="card" id="examples" data-life-section="camera" aria-label="Example photo angles">
         <h2>Example angles to capture</h2>
         <p class="card-sub">Aim for a mix like these — a few varied photos work better than many similar ones.</p>

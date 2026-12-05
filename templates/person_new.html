@@ -86,21 +86,28 @@
             </span>
           </label>
 
-          <div class="field-row">
-            <div class="form-field consent-missing">
-              <label for="consent_status">Consent status</label>
-              <select id="consent_status" name="consent_status">
-                {% for status in consent_statuses %}
-                  <option value="{{ status }}" {{ 'selected' if status == 'pending' }}>{{ status | capitalize }}</option>
-                {% endfor %}
-              </select>
-              <span class="hint">Consent date is always today ({{ today }}).</span>
-            </div>
-            <div class="form-field">
-              <label for="consent_recorded_by">Consent recorded by</label>
-              <input type="text" id="consent_recorded_by" name="consent_recorded_by"
-                     maxlength="120" placeholder="Caregiver name">
-            </div>
+          <div class="form-field consent-ticks consent-missing" data-consent-highlight>
+            <label class="check">
+              <input type="checkbox" name="caregiver_consent" data-consent-tick>
+              <span class="check-text">
+                <strong>Caregiver consent</strong>
+                <span>I confirm the caregiver has agreed to enrol this person and manage their Life Card.</span>
+              </span>
+            </label>
+            <label class="check" style="margin-top: 10px;">
+              <input type="checkbox" name="photo_consent" data-consent-tick>
+              <span class="check-text">
+                <strong>Photo consent</strong>
+                <span>This person has agreed to having their photos captured and stored on this device for enrolment.</span>
+              </span>
+            </label>
+            <span class="hint">Consent date is always today ({{ today }}). Tick both to record consent as granted.</span>
+          </div>
+
+          <div class="form-field">
+            <label for="consent_recorded_by">Consent recorded by</label>
+            <input type="text" id="consent_recorded_by" name="consent_recorded_by"
+                   maxlength="120" placeholder="Caregiver name">
           </div>
 
           <div class="form-field">

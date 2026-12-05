@@ -531,6 +531,8 @@ def _person_form_payload(
         "consent_status": request.form.get("consent_status", "pending"),
         "consent_recorded_by": request.form.get("consent_recorded_by", ""),
         "consent_date": request.form.get("consent_date", ""),
+        "caregiver_consent": request.form.get("caregiver_consent") == "on",
+        "photo_consent": request.form.get("photo_consent") == "on",
         "photo_path": existing_photo,
         "active": request.form.get("active") == "on",
     }
@@ -540,6 +542,17 @@ def _person_form_payload(
         payload["voice_path"] = (
             person["voice_path"] if "voice_path" in person.keys() else ""
         )
+    # Consent lives on its own tab/form: preserve it when the Life Card
+    # editor (which no longer carries those fields) is saved.
+    if "consent_status" not in request.form and person is not None:
+        for field in (
+            "consent_status",
+            "consent_recorded_by",
+            "caregiver_consent",
+            "photo_consent",
+        ):
+            if field in person.keys():
+                payload[field] = person[field]
 
     upload = request.files.get("photo")
     new_photo = None
@@ -648,6 +661,27 @@ def save_person(person_id: int):
         rename_person_folder(person, payload["preferred_name"])
         flash(f"{payload['preferred_name']}'s Life Card was saved.", "success")
     return redirect(url_for("life_card", person_id=person_id, _anchor="life-card"))
+
+
+@app.route("/people/<int:person_id>/consent", methods=["POST"])
+def save_consent(person_id: int):
+    """Save only the consent fields from the Consent tab."""
+    person = db.get_person(person_id)
+    if person is None:
+        flash("That person could not be found.", "error")
+        return redirect(url_for("people"))
+    data = {key: person[key] for key in person.keys()}
+    data.update(
+        {
+            "consent_status": request.form.get("consent_status", "pending"),
+            "consent_recorded_by": request.form.get("consent_recorded_by", ""),
+            "caregiver_consent": request.form.get("caregiver_consent") == "on",
+            "photo_consent": request.form.get("photo_consent") == "on",
+        }
+    )
+    db.update_person(person_id, data)
+    flash("Consent saved.", "success")
+    return redirect(url_for("life_card", person_id=person_id, _anchor="consent"))
 
 
 @app.route("/people/<int:person_id>")

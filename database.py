@@ -83,7 +83,21 @@ def init_db(db_path: Path | str = DB_PATH) -> None:
             INSERT OR IGNORE INTO settings (id) VALUES (1);
             """
         )
+        existing_people_cols = {
+            row[1] for row in connection.execute("PRAGMA table_info(people)")
+        }
         _ensure_column(connection, "people", "photo_path", "TEXT")
+        _ensure_column(connection, "people", "caregiver_consent", "INTEGER NOT NULL DEFAULT 0")
+        _ensure_column(connection, "people", "photo_consent", "INTEGER NOT NULL DEFAULT 0")
+        if (
+            "caregiver_consent" not in existing_people_cols
+            or "photo_consent" not in existing_people_cols
+        ):
+            # Legacy rows already marked granted keep their ticks.
+            connection.execute(
+                "UPDATE people SET caregiver_consent = 1, photo_consent = 1 "
+                "WHERE consent_status = 'granted'"
+            )
         connection.commit()
 
 
@@ -105,6 +119,8 @@ PERSON_FIELDS = (
     "consent_status",
     "consent_recorded_by",
     "consent_date",
+    "caregiver_consent",
+    "photo_consent",
     "photo_path",
     "active",
 )
@@ -167,6 +183,13 @@ def _clean_person(data: dict[str, Any]) -> dict[str, Any]:
 
     status = (cleaned.get("consent_status") or "pending").strip().lower()
     cleaned["consent_status"] = status if status in {"pending", "granted", "declined", "withdrawn"} else "pending"
+    cleaned["caregiver_consent"] = 1 if cleaned.get("caregiver_consent") else 0
+    cleaned["photo_consent"] = 1 if cleaned.get("photo_consent") else 0
+    # Granted requires both tickboxes (caregiver + photo consent).
+    if cleaned["caregiver_consent"] and cleaned["photo_consent"]:
+        cleaned["consent_status"] = "granted"
+    elif cleaned["consent_status"] == "granted":
+        cleaned["consent_status"] = "pending"
     # The consent date is always the current date.
     cleaned["consent_date"] = date.today().isoformat()
 
