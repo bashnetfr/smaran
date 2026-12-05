@@ -1,5 +1,7 @@
 # Smaran — Face Recognition
 
+Smaran is a tool built for early-stage alzheimer's patients for assitance with face recognition in social settings. 
+
 Webcam → face detection → embedding → closed-set match → Life Card cue. Silent when unsure.
 Not a medical device; not validated on people with Alzheimer's.
 
