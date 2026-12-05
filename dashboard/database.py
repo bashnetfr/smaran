@@ -7,13 +7,16 @@ caregiver dashboard.
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from datetime import date
 from pathlib import Path
 from typing import Any
 
-BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
+_HERE = Path(__file__).resolve().parent
+# Repo root when running from dashboard/; data/ is shared at the root.
+BASE_DIR = _HERE.parent if _HERE.name == "dashboard" else _HERE
+DATA_DIR = Path(os.environ.get("DASHBOARD_DATA_DIR", BASE_DIR / "data"))
 DB_PATH = DATA_DIR / "memory_cues.db"
 
 
@@ -77,6 +80,14 @@ def init_db(db_path: Path | str = DB_PATH) -> None:
                 person_id INTEGER NOT NULL,
                 filename TEXT NOT NULL,
                 created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                FOREIGN KEY (person_id) REFERENCES people(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS embeddings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                person_id INTEGER NOT NULL,
+                embedding BLOB NOT NULL,
+                model_name TEXT NOT NULL,
                 FOREIGN KEY (person_id) REFERENCES people(id) ON DELETE CASCADE
             );
 
@@ -318,6 +329,40 @@ def update_enrolment_photo_filename(photo_id: int, filename: str) -> None:
             (filename, photo_id),
         )
         connection.commit()
+
+
+def add_embeddings(person_id: int, embeddings: list[bytes], model_name: str = "buffalo_m") -> int:
+    """Store unit-vector embeddings (float32 bytes) for a person."""
+    with get_connection() as connection:
+        connection.executemany(
+            "INSERT INTO embeddings (person_id, embedding, model_name) VALUES (?, ?, ?)",
+            [(person_id, embedding, model_name) for embedding in embeddings],
+        )
+        connection.commit()
+    return len(embeddings)
+
+
+def delete_embeddings(person_id: int, model_name: str = "buffalo_m") -> None:
+    with get_connection() as connection:
+        connection.execute(
+            "DELETE FROM embeddings WHERE person_id = ? AND model_name = ?",
+            (person_id, model_name),
+        )
+        connection.commit()
+
+
+def list_embeddings(
+    person_id: int | None = None, model_name: str = "buffalo_m"
+) -> list[sqlite3.Row]:
+    query = "SELECT * FROM embeddings WHERE model_name = ?"
+    params: tuple[Any, ...] = (model_name,)
+    if person_id is not None:
+        query += " AND person_id = ? ORDER BY id"
+        params = (model_name, person_id)
+    else:
+        query += " ORDER BY person_id, id"
+    with get_connection() as connection:
+        return connection.execute(query, params).fetchall()
 
 
 def enrolment_filename_exists(filename: str) -> bool:

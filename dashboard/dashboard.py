@@ -42,8 +42,10 @@ from werkzeug.utils import secure_filename
 
 import database as db
 
-BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
+_HERE = Path(__file__).resolve().parent
+# Repo root when running from dashboard/; data/ is shared at the root.
+BASE_DIR = _HERE.parent if _HERE.name == "dashboard" else _HERE
+DATA_DIR = Path(os.environ.get("DASHBOARD_DATA_DIR", BASE_DIR / "data"))
 # Legacy flat locations, kept only as migration/serving fallbacks. They are
 # intentionally not created any more: every file now lives directly inside
 # data/<person name>/.

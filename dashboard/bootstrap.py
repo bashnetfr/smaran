@@ -11,7 +11,9 @@ import os
 import sys
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent
+_HERE = Path(__file__).resolve().parent
+# The dashboard lives in dashboard/ inside the repo; the venv is at the root.
+BASE_DIR = _HERE.parent if _HERE.name == "dashboard" else _HERE
 VENV_PYTHON = BASE_DIR / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
