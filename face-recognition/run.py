@@ -23,7 +23,10 @@ class Speaker(threading.Thread):
         self.volume = volume          # espeak amplitude 0-200; kept below default on purpose
 
     def say(self, text):
-        self.q.put(text)
+        self.q.put(("say", text))
+
+    def play_clip(self, path):
+        self.q.put(("clip", path))
 
     def run(self):
         espeak = shutil.which("espeak-ng") or shutil.which("espeak")
@@ -37,12 +40,25 @@ class Speaker(threading.Thread):
             except Exception as e:
                 print("No speech engine, visual cues only:", e)
         while True:
-            text = self.q.get()
+            kind, payload = self.q.get()
             try:
-                if espeak:
-                    subprocess.run([espeak, "-s", "150", "-a", str(self.volume), text], check=False)
+                if kind == "clip":
+                    ffplay = shutil.which("ffplay")
+                    mpg123 = shutil.which("mpg123")
+                    if ffplay:
+                        subprocess.run(
+                            [ffplay, "-nodisp", "-autoexit", "-loglevel", "quiet",
+                             "-volume", "70", payload],
+                            check=False,
+                        )
+                    elif mpg123:
+                        subprocess.run([mpg123, "-q", payload], check=False)
+                    else:
+                        print("No audio player found to play greeting clip:", payload)
+                elif espeak:
+                    subprocess.run([espeak, "-s", "150", "-a", str(self.volume), payload], check=False)
                 elif engine:
-                    engine.say(text)
+                    engine.say(payload)
                     engine.runAndWait()
             except Exception as e:
                 print("speech failed:", e)
@@ -205,6 +221,12 @@ def main():
                 "memory_cue": row["memory_cue"] or "",
                 "cue_level": row["cue_level"],
                 "voice_enabled": bool(row["voice_enabled"]),
+                "voice_clip": (
+                    str(dashdb.DATA_DIR / row["voice_path"])
+                    if row["voice_path"]
+                    and (dashdb.DATA_DIR / row["voice_path"]).is_file()
+                    else None
+                ),
             }
             for pid, row in rows.items()
         }
@@ -252,6 +274,7 @@ def main():
             if not ok:
                 print("Camera read failed")
                 break
+            frame = cv2.flip(frame, 1)  # mirrored selfie view, like the dashboard
             now = time.time()
             recognizer.submit(frame)
             res = recognizer.result
@@ -266,9 +289,13 @@ def main():
                 if pid is not None:
                     person = people[pid]
                     cue_text, cue_until, cue_pid = common.build_message(person), now + cfg["show_sec"], pid
-                    print(f"[cue] {cue_text}")
-                    if speaker and person["voice_enabled"]:
-                        speaker.say(cue_text)
+                    print(f"[cue] {cue_text}", flush=True)
+                    if speaker is not None and person["voice_enabled"]:
+                        clip = person.get("voice_clip")
+                        if clip:
+                            speaker.play_clip(clip)
+                        else:
+                            speaker.say(cue_text)
 
             view = frame.copy()
             fresh = now - res.get("ts", 0) < 1.0 and "bbox" in res

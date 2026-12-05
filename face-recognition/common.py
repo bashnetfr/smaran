@@ -29,7 +29,7 @@ DEFAULTS = {
     "dwell_sec": 1.0,
     "cooldown_sec": 60.0,
     "recog_interval_sec": 0.25,
-    "show_sec": 6.0,
+    "show_sec": 10.0,
 }
 
 SCHEMA = """

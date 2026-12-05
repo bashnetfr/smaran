@@ -41,6 +41,7 @@ def main():
             ok, frame = cam.read()
             if not ok:
                 break
+            frame = cv2.flip(frame, 1)  # mirrored selfie view, like the dashboard
             faces = app.get(frame)
             good, reason, face = False, "no face", None
             if len(faces) > 1:
